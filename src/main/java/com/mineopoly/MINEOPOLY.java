@@ -1,5 +1,6 @@
 package com.mineopoly;
 
+import com.mineopoly.command.MineopolyCommands;
 import com.mineopoly.game.GameManager;
 
 import net.fabricmc.api.ModInitializer;
@@ -21,6 +22,7 @@ public class MINEOPOLY implements ModInitializer {
         LOGGER.info("================================");
 
         GameManager.initialize();
+		MineopolyCommands.register();
 
         LOGGER.info("MINEOPOLY game manager initialized!");
         LOGGER.info("MINEOPOLY successfully loaded!");
