@@ -3,6 +3,7 @@ package com.mineopoly.board;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -146,6 +147,156 @@ class BoardPositionTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> BoardDirection.fromPerimeterIndex(BoardConfig.PERIMETER_SIZE)
+        );
+    }
+
+    @Test
+    void boardTileShouldHaveCorrectPositionAndType() {
+
+        BoardPosition position = new BoardPosition(0, 0);
+
+        BoardTile tile = new BoardTile(
+                0,
+                position,
+                BoardTileType.GO
+        );
+
+        assertEquals(0, tile.index());
+        assertEquals(position, tile.position());
+        assertEquals(BoardTileType.GO, tile.type());
+    }
+
+    @Test
+    void boardTileShouldCalculateNextAndPreviousIndices() {
+
+        BoardTile tile = new BoardTile(
+                0,
+                new BoardPosition(0, 0),
+                BoardTileType.GO
+        );
+
+        assertEquals(1, tile.getNextIndex());
+        assertEquals(43, tile.getPreviousIndex());
+    }
+
+    @Test
+    void boardTileShouldIdentifyCorners() {
+
+        int[] cornerIndices = {0, 11, 22, 33};
+
+        for (int index = 0; index < 44; index++) {
+
+            BoardTile tile = new BoardTile(
+                    index,
+                    BoardPosition.fromPerimeterIndex(index),
+                    BoardTileType.CUSTOM
+            );
+
+            boolean expected = false;
+
+            for (int corner : cornerIndices) {
+                if (index == corner) {
+                    expected = true;
+                    break;
+                }
+            }
+
+            assertEquals(expected, tile.isCorner());
+        }
+    }
+
+    @Test
+    void boardTileShouldRejectInvalidPositions() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new BoardTile(
+                        44,
+                        new BoardPosition(0, 0),
+                        BoardTileType.GO
+                )
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new BoardTile(
+                        0,
+                        new BoardPosition(5, 5),
+                        BoardTileType.GO
+                )
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new BoardTile(
+                        1,
+                        new BoardPosition(0, 0),
+                        BoardTileType.GO
+                )
+        );
+    }
+
+    @Test
+    void boardManagerShouldCreate44Tiles() {
+        BoardManager manager = new BoardManager();
+
+        assertEquals(44, manager.getTileCount());
+        assertEquals(44, manager.getTiles().size());
+    }
+
+    @Test
+    void boardManagerShouldCreateTilesInClockwiseOrder() {
+        BoardManager manager = new BoardManager();
+
+        assertEquals(
+                new BoardPosition(0, 0),
+                manager.getTile(0).position()
+        );
+
+        assertEquals(
+                new BoardPosition(1, 0),
+                manager.getTile(1).position()
+        );
+
+        assertEquals(
+                new BoardPosition(11, 0),
+                manager.getTile(11).position()
+        );
+
+        assertEquals(
+                new BoardPosition(11, 11),
+                manager.getTile(22).position()
+        );
+    }
+
+    @Test
+    void boardManagerShouldFindTileByPosition() {
+        BoardManager manager = new BoardManager();
+
+        BoardTile tile = manager.getTileAt(
+                new BoardPosition(0, 0)
+        ).orElseThrow();
+
+        assertEquals(0, tile.index());
+    }
+
+    @Test
+    void boardManagerShouldReturnEmptyForInteriorPosition() {
+        BoardManager manager = new BoardManager();
+
+        assertTrue(
+                manager.getTileAt(new BoardPosition(5, 5)).isEmpty()
+        );
+    }
+
+    @Test
+    void boardManagerShouldRejectIncorrectTileCount() {
+        List<BoardTileType> incorrectTypes =
+                List.of(BoardTileType.PROPERTY);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new BoardManager(incorrectTypes)
         );
     }
 }
