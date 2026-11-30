@@ -299,4 +299,111 @@ class BoardPositionTest {
                 () -> new BoardManager(incorrectTypes)
         );
     }
+
+    @Test
+    void defaultLayoutShouldContain44Tiles() {
+        BoardManager manager = new BoardManager();
+
+        assertEquals(44, manager.getTileCount());
+    }
+
+    @Test
+    void defaultLayoutShouldHave22Properties() {
+        BoardManager manager = new BoardManager();
+
+        long count = manager.getTiles().stream()
+                .filter(tile -> tile.type() == BoardTileType.PROPERTY)
+                .count();
+
+        assertEquals(22, count);
+    }
+
+    @Test
+    void defaultLayoutShouldContainAllEightPropertyGroups() {
+        BoardManager manager = new BoardManager();
+
+        long count = manager.getTiles().stream()
+                .filter(tile -> tile.propertyGroup() != null)
+                .map(BoardTile::propertyGroup)
+                .distinct()
+                .count();
+
+        assertEquals(8, count);
+    }
+
+    @Test
+    void defaultLayoutShouldHaveCorrectCorners() {
+        BoardManager manager = new BoardManager();
+
+        assertEquals(BoardTileType.GO, manager.getTile(0).type());
+        assertEquals(BoardTileType.JAIL, manager.getTile(11).type());
+        assertEquals(BoardTileType.FREE_PARKING, manager.getTile(22).type());
+        assertEquals(BoardTileType.GO_TO_JAIL, manager.getTile(33).type());
+    }
+
+    @Test
+    void defaultLayoutShouldHaveFourTransportStations() {
+        BoardManager manager = new BoardManager();
+
+        long count = manager.getTiles().stream()
+                .filter(tile -> tile.type() == BoardTileType.TRANSPORT)
+                .count();
+
+        assertEquals(4, count);
+    }
+
+    @Test
+    void defaultLayoutShouldHaveFourMinecraftSpecials() {
+        BoardManager manager = new BoardManager();
+
+        long count = manager.getTiles().stream()
+                .filter(tile ->
+                        tile.type() == BoardTileType.MOB_ENCOUNTER
+                        || tile.type() == BoardTileType.MINING_BONUS
+                        || tile.type() == BoardTileType.VILLAGE_TRADE
+                        || tile.type() == BoardTileType.NETHER_PORTAL
+                )
+                .count();
+
+        assertEquals(4, count);
+    }
+
+    @Test
+    void propertyGroupsShouldHaveExpectedSizes() {
+        BoardManager manager = new BoardManager();
+
+        assertEquals(2, countProperties(
+                manager, PropertyGroup.PLAINS_RESIDENTIAL));
+
+        assertEquals(3, countProperties(
+                manager, PropertyGroup.DESERT_MARKETPLACE));
+
+        assertEquals(3, countProperties(
+                manager, PropertyGroup.SNOWFALL_HEIGHTS));
+
+        assertEquals(3, countProperties(
+                manager, PropertyGroup.FOREST_QUARTER));
+
+        assertEquals(3, countProperties(
+                manager, PropertyGroup.OCEANFRONT_DISTRICT));
+
+        assertEquals(3, countProperties(
+                manager, PropertyGroup.INDUSTRIAL_DISTRICT));
+
+        assertEquals(3, countProperties(
+                manager, PropertyGroup.NETHERWORKS));
+
+        assertEquals(2, countProperties(
+                manager, PropertyGroup.ENDGAME_HEIGHTS));
+    }
+
+    private long countProperties(
+            BoardManager manager,
+            PropertyGroup group
+    ) {
+        return manager.getTiles().stream()
+                .filter(tile -> tile.propertyGroup() == group)
+                .count();
+    }
+
 }

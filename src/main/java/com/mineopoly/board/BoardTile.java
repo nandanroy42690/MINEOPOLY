@@ -4,64 +4,62 @@ import java.util.Objects;
 
 /**
  * Represents one playable space on the MINEOPOLY board.
- *
- * A tile has a unique perimeter index, a board position,
- * and a type describing its gameplay purpose.
  */
 public record BoardTile(
         int index,
         BoardPosition position,
-        BoardTileType type
+        BoardTileType type,
+        PropertyGroup propertyGroup
 ) {
 
     public BoardTile {
         if (index < 0 || index >= BoardConfig.PERIMETER_SIZE) {
-            throw new IllegalArgumentException(
-                    "Invalid tile index: " + index
-            );
+            throw new IllegalArgumentException("Invalid tile index: " + index);
         }
 
         Objects.requireNonNull(position, "Position cannot be null");
         Objects.requireNonNull(type, "Tile type cannot be null");
 
-        if (!position.isPerimeter()) {
+        if (!position.isPerimeter()
+                || position.getPerimeterIndex() != index) {
             throw new IllegalArgumentException(
-                    "Board tiles must be on the perimeter"
+                    "Tile position does not match its perimeter index"
             );
         }
 
-        if (position.getPerimeterIndex() != index) {
+        if (type == BoardTileType.PROPERTY && propertyGroup == null) {
             throw new IllegalArgumentException(
-                    "Tile index does not match its board position"
+                    "Property tiles must have a property group"
+            );
+        }
+
+        if (type != BoardTileType.PROPERTY && propertyGroup != null) {
+            throw new IllegalArgumentException(
+                    "Only property tiles can have a property group"
             );
         }
     }
 
     /**
-     * Returns the direction of travel from this tile.
+     * Convenience constructor for non-property tiles.
      */
+    public BoardTile(int index, BoardPosition position, BoardTileType type) {
+        this(index, position, type, null);
+    }
+
     public BoardDirection getTravelDirection() {
         return BoardDirection.fromPerimeterIndex(index);
     }
 
-    /**
-     * Returns the next tile index in clockwise order.
-     */
     public int getNextIndex() {
         return (index + 1) % BoardConfig.PERIMETER_SIZE;
     }
 
-    /**
-     * Returns the previous tile index in clockwise order.
-     */
     public int getPreviousIndex() {
         return (index - 1 + BoardConfig.PERIMETER_SIZE)
                 % BoardConfig.PERIMETER_SIZE;
     }
 
-    /**
-     * Checks whether this tile is a corner.
-     */
     public boolean isCorner() {
         return index % (BoardConfig.BOARD_SIZE_CHUNKS - 1) == 0;
     }

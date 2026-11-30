@@ -21,6 +21,12 @@ public enum BoardTileType {
     GO_TO_JAIL,
     FREE_PARKING,
 
+    // Minecraft specials
+    MOB_ENCOUNTER,
+    MINING_BONUS,
+    VILLAGE_TRADE,
+    NETHER_PORTAL,
+
     // Reserved for future custom spaces
     CUSTOM
 }
