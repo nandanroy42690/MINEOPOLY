@@ -1,0 +1,116 @@
+package com.mineopoly.player;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Manages players participating in a MINEOPOLY game.
+ *
+ * Authentication is handled by Minecraft.
+ * This class uses the UUID supplied by the Minecraft server
+ * without depending on online-mode or offline-mode authentication.
+ */
+public class MineopolyPlayerManager {
+
+    public static final int MIN_PLAYERS = 2;
+    public static final int MAX_PLAYERS = 8;
+
+    private final Map<UUID, MineopolyPlayer> players =
+            new LinkedHashMap<>();
+
+    /**
+     * Registers a player or refreshes their username if already registered.
+     *
+     * Existing players retain their assigned colors.
+     */
+    public MineopolyPlayer registerPlayer(UUID playerId, String username) {
+
+        Objects.requireNonNull(playerId, "Player UUID cannot be null");
+
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Username cannot be blank");
+        }
+
+        MineopolyPlayer existing = players.get(playerId);
+
+        if (existing != null) {
+            MineopolyPlayer updated = new MineopolyPlayer(
+                    playerId,
+                    username,
+                    existing.color()
+            );
+
+            players.put(playerId, updated);
+            return updated;
+        }
+
+        if (players.size() >= MAX_PLAYERS) {
+            throw new IllegalStateException(
+                    "MINEOPOLY supports a maximum of 8 players"
+            );
+        }
+
+        PlayerColor color = findAvailableColor();
+
+        MineopolyPlayer player = new MineopolyPlayer(
+                playerId,
+                username,
+                color
+        );
+
+        players.put(playerId, player);
+
+        return player;
+    }
+
+    private PlayerColor findAvailableColor() {
+        for (PlayerColor color : PlayerColor.values()) {
+
+            boolean alreadyUsed = players.values().stream()
+                    .anyMatch(player -> player.color() == color);
+
+            if (!alreadyUsed) {
+                return color;
+            }
+        }
+
+        throw new IllegalStateException("No player colors available");
+    }
+
+    public Optional<MineopolyPlayer> getPlayer(UUID playerId) {
+        return Optional.ofNullable(players.get(playerId));
+    }
+
+    public boolean isRegistered(UUID playerId) {
+        return players.containsKey(playerId);
+    }
+
+    public Collection<MineopolyPlayer> getPlayers() {
+        return Collections.unmodifiableCollection(
+                new ArrayList<>(players.values())
+        );
+    }
+
+    public int getPlayerCount() {
+        return players.size();
+    }
+
+    public boolean canStartGame() {
+        return players.size() >= MIN_PLAYERS
+                && players.size() <= MAX_PLAYERS;
+    }
+
+    /**
+     * Clears all registered players.
+     * Intended for resetting a completed or abandoned game.
+     */
+    public void clear() {
+        players.clear();
+    }
+}
