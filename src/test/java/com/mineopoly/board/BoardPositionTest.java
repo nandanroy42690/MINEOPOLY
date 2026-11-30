@@ -119,4 +119,33 @@ class BoardPositionTest {
                 () -> new BoardPosition(0, 12)
         );
     }
+
+    @Test
+    void clockwiseDirectionsAreCorrect() {
+        assertEquals(BoardDirection.SOUTH, BoardDirection.EAST.nextClockwise());
+        assertEquals(BoardDirection.WEST, BoardDirection.SOUTH.nextClockwise());
+        assertEquals(BoardDirection.NORTH, BoardDirection.WEST.nextClockwise());
+        assertEquals(BoardDirection.EAST, BoardDirection.NORTH.nextClockwise());
+    }
+
+    @Test
+    void perimeterIndicesHaveCorrectTravelDirections() {
+        assertEquals(BoardDirection.EAST, BoardDirection.fromPerimeterIndex(0));
+        assertEquals(BoardDirection.SOUTH, BoardDirection.fromPerimeterIndex(11));
+        assertEquals(BoardDirection.WEST, BoardDirection.fromPerimeterIndex(22));
+        assertEquals(BoardDirection.NORTH, BoardDirection.fromPerimeterIndex(33));
+    }
+
+    @Test
+    void invalidDirectionIndexThrowsException() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> BoardDirection.fromPerimeterIndex(-1)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> BoardDirection.fromPerimeterIndex(BoardConfig.PERIMETER_SIZE)
+        );
+    }
 }
