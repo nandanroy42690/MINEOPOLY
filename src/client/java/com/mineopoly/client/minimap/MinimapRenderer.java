@@ -1,0 +1,655 @@
+
+package com.mineopoly.client.minimap;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+public final class MinimapRenderer {
+
+    private MinimapRenderer() {}
+
+    // ==========================================
+    // BOARD PALETTE
+    // ==========================================
+
+    private static final int BOARD_BG = 0xE6192435;
+    private static final int CENTER_BG = 0xFF172131;
+
+    private static final int TILE_BG = 0xFF34445B;
+    private static final int CORNER_BG = 0xFF40536D;
+
+    private static final int CENTER_BORDER = 0xFF637D99;
+
+    // ==========================================
+    // TEXTURE
+    // ==========================================
+
+    private static final Identifier PANEL_TEXTURE =
+            Identifier.fromNamespaceAndPath(
+                    "mineopoly",
+                    "textures/gui/rounded_panel.png"
+            );
+
+    private static final int PANEL_SIZE = 256;
+    private static final int PANEL_BORDER = 52;
+
+    // ==========================================
+    // PROPERTY GROUP COLOURS
+    // ==========================================
+
+    private static final int[] GROUP_COLORS = {
+            0xFFB58A69,
+            0xFF52C6D5,
+            0xFFED83B3,
+            0xFFFFA34F,
+            0xFFE87878,
+            0xFF55C69A,
+            0xFF648BE8,
+            0xFFAE8BE5
+    };
+
+    // ==========================================
+    // COLOUR BLENDING
+    // ==========================================
+
+    private static int mix(
+            int base,
+            int overlay,
+            float amount
+    ) {
+
+        int a = (int) (
+                ((base >> 24) & 255) * (1 - amount)
+                        + ((overlay >> 24) & 255) * amount
+        );
+
+        int r = (int) (
+                ((base >> 16) & 255) * (1 - amount)
+                        + ((overlay >> 16) & 255) * amount
+        );
+
+        int g = (int) (
+                ((base >> 8) & 255) * (1 - amount)
+                        + ((overlay >> 8) & 255) * amount
+        );
+
+        int b = (int) (
+                (base & 255) * (1 - amount)
+                        + (overlay & 255) * amount
+        );
+
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    // ==========================================
+    // NINE SLICE RENDERING
+    // ==========================================
+
+    private static void drawNineSlice(
+            GuiGraphics graphics,
+            Identifier texture,
+            int x,
+            int y,
+            int width,
+            int height,
+            int textureWidth,
+            int textureHeight,
+            int sourceBorderX,
+            int sourceBorderY,
+            int destinationBorderX,
+            int destinationBorderY,
+            int tint
+    ) {
+
+        if (width <= 0 || height <= 0) return;
+
+        int dx = Math.min(destinationBorderX, width / 2);
+        int dy = Math.min(destinationBorderY, height / 2);
+
+        int sx = Math.min(sourceBorderX, textureWidth / 2);
+        int sy = Math.min(sourceBorderY, textureHeight / 2);
+
+        int[] destX = {
+                x, x + dx, x + width - dx
+        };
+
+        int[] destY = {
+                y, y + dy, y + height - dy
+        };
+
+        int[] destW = {
+                dx, width - 2 * dx, dx
+        };
+
+        int[] destH = {
+                dy, height - 2 * dy, dy
+        };
+
+        int[] srcX = {
+                0, sx, textureWidth - sx
+        };
+
+        int[] srcY = {
+                0, sy, textureHeight - sy
+        };
+
+        int[] srcW = {
+                sx, textureWidth - 2 * sx, sx
+        };
+
+        int[] srcH = {
+                sy, textureHeight - 2 * sy, sy
+        };
+
+        for (int row = 0; row < 3; row++) {
+
+            for (int col = 0; col < 3; col++) {
+
+                if (destW[col] <= 0 ||
+                        destH[row] <= 0 ||
+                        srcW[col] <= 0 ||
+                        srcH[row] <= 0) {
+                    continue;
+                }
+
+                graphics.blit(
+                        RenderPipelines.GUI_TEXTURED,
+                        texture,
+                        destX[col],
+                        destY[row],
+                        (float) srcX[col],
+                        (float) srcY[row],
+                        destW[col],
+                        destH[row],
+                        srcW[col],
+                        srcH[row],
+                        textureWidth,
+                        textureHeight,
+                        tint
+                );
+            }
+        }
+    }
+
+    // ==========================================
+    // ROUNDED PANELS
+    // ==========================================
+
+    private static void drawPanel(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int width,
+            int height,
+            int radius,
+            int background,
+            int border
+    ) {
+
+        if (width <= 0 || height <= 0) return;
+
+        int corner = Math.max(3, radius);
+        int inset = 2;
+
+        // Outer border
+        drawNineSlice(
+                graphics,
+                PANEL_TEXTURE,
+                x,
+                y,
+                width,
+                height,
+                PANEL_SIZE,
+                PANEL_SIZE,
+                PANEL_BORDER,
+                PANEL_BORDER,
+                corner,
+                corner,
+                border
+        );
+
+        // Inner background
+        drawNineSlice(
+                graphics,
+                PANEL_TEXTURE,
+                x + inset,
+                y + inset,
+                width - inset * 2,
+                height - inset * 2,
+                PANEL_SIZE,
+                PANEL_SIZE,
+                PANEL_BORDER,
+                PANEL_BORDER,
+                Math.max(1, corner - inset),
+                Math.max(1, corner - inset),
+                background
+        );
+    }
+
+    // ==========================================
+    // MAIN BOARD
+    // ==========================================
+
+    // Default rendering: expanded board
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize
+    ) {
+
+        renderBoard(
+                graphics,
+                startX,
+                startY,
+                boardSize,
+                false
+        );
+    }
+
+    // Rendering with compact mode support
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact
+    ) {
+
+        int cornerSize = boardSize / 8;
+
+        int availableSpace =
+                boardSize - 2 * cornerSize;
+
+        // Board background
+        graphics.fill(
+                startX,
+                startY,
+                startX + boardSize,
+                startY + boardSize,
+                BOARD_BG
+        );
+
+        // ======================================
+        // TOP
+        // ======================================
+
+        drawCorner(
+                graphics,
+                startX,
+                startY,
+                cornerSize,
+                cornerSize
+        );
+
+        for (int i = 1; i <= 10; i++) {
+
+            int a = (i - 1) * availableSpace / 10;
+            int b = i * availableSpace / 10;
+
+            drawProperty(
+                    graphics,
+                    startX + cornerSize + a,
+                    startY,
+                    b - a,
+                    cornerSize,
+                    i
+            );
+        }
+
+        drawCorner(
+                graphics,
+                startX + boardSize - cornerSize,
+                startY,
+                cornerSize,
+                cornerSize
+        );
+
+        // ======================================
+        // RIGHT
+        // ======================================
+
+        for (int i = 12; i <= 21; i++) {
+
+            int p = i - 12;
+
+            int a = p * availableSpace / 10;
+            int b = (p + 1) * availableSpace / 10;
+
+            drawProperty(
+                    graphics,
+                    startX + boardSize - cornerSize,
+                    startY + cornerSize + a,
+                    cornerSize,
+                    b - a,
+                    i
+            );
+        }
+
+        drawCorner(
+                graphics,
+                startX + boardSize - cornerSize,
+                startY + boardSize - cornerSize,
+                cornerSize,
+                cornerSize
+        );
+
+        // ======================================
+        // BOTTOM
+        // ======================================
+
+        for (int i = 23; i <= 32; i++) {
+
+            int p = i - 23;
+
+            int a = p * availableSpace / 10;
+            int b = (p + 1) * availableSpace / 10;
+
+            drawProperty(
+                    graphics,
+                    startX + boardSize - cornerSize - b,
+                    startY + boardSize - cornerSize,
+                    b - a,
+                    cornerSize,
+                    i
+            );
+        }
+
+        drawCorner(
+                graphics,
+                startX,
+                startY + boardSize - cornerSize,
+                cornerSize,
+                cornerSize
+        );
+
+        // ======================================
+        // LEFT
+        // ======================================
+
+        for (int i = 34; i <= 43; i++) {
+
+            int p = i - 34;
+
+            int a = p * availableSpace / 10;
+            int b = (p + 1) * availableSpace / 10;
+
+            drawProperty(
+                    graphics,
+                    startX,
+                    startY + boardSize - cornerSize - b,
+                    cornerSize,
+                    b - a,
+                    i
+            );
+        }
+
+        // ======================================
+        // CENTER
+        // ======================================
+
+        drawCenter(
+                graphics,
+                startX + cornerSize,
+                startY + cornerSize,
+                availableSpace,
+                availableSpace,
+                compact
+        );
+    }
+
+    // ==========================================
+    // PROPERTY CARDS
+    // ==========================================
+
+    private static void drawProperty(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int width,
+            int height,
+            int index
+    ) {
+
+        int color = GROUP_COLORS[
+                Math.min(7, index * 8 / 44)
+                ];
+
+        int cardColor = mix(
+                TILE_BG,
+                color,
+                0.10f
+        );
+
+        drawNineSlice(
+                graphics,
+                PANEL_TEXTURE,
+                x,
+                y,
+                width,
+                height,
+                PANEL_SIZE,
+                PANEL_SIZE,
+                PANEL_BORDER,
+                PANEL_BORDER,
+                8,
+                8,
+                cardColor
+        );
+    }
+
+    // ==========================================
+    // CORNER CARDS
+    // ==========================================
+
+    private static void drawCorner(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int width,
+            int height
+    ) {
+
+        drawNineSlice(
+                graphics,
+                PANEL_TEXTURE,
+                x,
+                y,
+                width,
+                height,
+                PANEL_SIZE,
+                PANEL_SIZE,
+                PANEL_BORDER,
+                PANEL_BORDER,
+                11,
+                11,
+                CORNER_BG
+        );
+    }
+
+    // ==========================================
+    // TEXT SCALING HELPER
+    // ==========================================
+
+    private static void drawScaledCenteredString(
+            GuiGraphics graphics,
+            net.minecraft.client.gui.Font font,
+            Component text,
+            int centerX,
+            int centerY,
+            int color,
+            int maxWidth
+    ) {
+
+        int textWidth = font.width(text);
+
+        if (textWidth <= 0) return;
+
+        float scale = Math.min(
+                1.0f,
+                (float) maxWidth / textWidth
+        );
+
+        scale = Math.max(0.45f, scale);
+
+        // Scale around the text's center
+        graphics.pose().pushMatrix();
+
+        graphics.pose().translate(
+                centerX,
+                centerY
+        );
+
+        graphics.pose().scale(
+                scale,
+                scale
+        );
+
+        graphics.drawCenteredString(
+                font,
+                text,
+                0,
+                0,
+                color
+        );
+
+        graphics.pose().popMatrix();
+    }
+
+    // ==========================================
+    // CENTRAL PANEL
+    // ==========================================
+
+    private static void drawCenter(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int width,
+            int height,
+            boolean compact
+    ) {
+
+        drawPanel(
+                graphics,
+                x + 2,
+                y + 2,
+                width - 4,
+                height - 4,
+                compact ? 13 : 17,
+                CENTER_BG,
+                CENTER_BORDER
+        );
+
+        var font = Minecraft.getInstance().font;
+
+        int centerX = x + width / 2;
+        int centerY = y + height / 2;
+
+        Component title =
+                Component.literal("MINEOPOLY");
+
+        Component subtitle =
+                Component.literal("BOARD PREVIEW");
+
+        Component territory =
+                Component.literal("12 x 12 CHUNK TERRITORY");
+
+        Component positions =
+                Component.literal("44 BOARD POSITIONS");
+
+        // ======================================
+        // COMPACT MODE
+        // ======================================
+
+        if (compact) {
+
+            int maxTextWidth = Math.max(
+                    20,
+                    width - 34
+            );
+
+            drawScaledCenteredString(
+                    graphics,
+                    font,
+                    title,
+                    centerX,
+                    centerY - 24,
+                    0xFFFFFFFF,
+                    maxTextWidth
+            );
+
+            drawScaledCenteredString(
+                    graphics,
+                    font,
+                    subtitle,
+                    centerX,
+                    centerY - 8,
+                    0xFFD0B4FF,
+                    maxTextWidth
+            );
+
+            drawScaledCenteredString(
+                    graphics,
+                    font,
+                    territory,
+                    centerX,
+                    centerY + 8,
+                    0xFFB9C9DE,
+                    maxTextWidth
+            );
+
+            drawScaledCenteredString(
+                    graphics,
+                    font,
+                    positions,
+                    centerX,
+                    centerY + 24,
+                    0xFF64D8D0,
+                    maxTextWidth
+            );
+
+        }
+
+        // ======================================
+        // EXPANDED MODE
+        // ======================================
+
+        else {
+
+            graphics.drawCenteredString(
+                    font,
+                    title,
+                    centerX,
+                    centerY - 42,
+                    0xFFFFFFFF
+            );
+
+            graphics.drawCenteredString(
+                    font,
+                    subtitle,
+                    centerX,
+                    centerY - 12,
+                    0xFFD0B4FF
+            );
+
+            graphics.drawCenteredString(
+                    font,
+                    territory,
+                    centerX,
+                    centerY + 18,
+                    0xFFB9C9DE
+            );
+
+            graphics.drawCenteredString(
+                    font,
+                    positions,
+                    centerX,
+                    centerY + 48,
+                    0xFF64D8D0
+            );
+        }
+    }
+}
