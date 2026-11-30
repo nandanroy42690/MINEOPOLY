@@ -1,5 +1,8 @@
 package com.mineopoly;
 
+import com.mineopoly.command.MineopolyCommands;
+import com.mineopoly.game.GameManager;
+
 import net.fabricmc.api.ModInitializer;
 
 import net.minecraft.resources.Identifier;
@@ -10,18 +13,19 @@ import org.slf4j.LoggerFactory;
 public class MINEOPOLY implements ModInitializer {
 	public static final String MOD_ID = "mineopoly";
 
-	// This logger is used to write text to the console and the log file.
-	// It is considered best practice to use your mod id as the logger's name.
-	// That way, it's clear which mod wrote info, warnings, and errors.
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	@Override
 	public void onInitialize() {
-		// This code runs as soon as Minecraft is in a mod-load-ready state.
-		// However, some things (like resources) may still be uninitialized.
-		// Proceed with mild caution.
+		LOGGER.info("================================");
+        LOGGER.info("       MINEOPOLY LOADING");
+        LOGGER.info("================================");
 
-		LOGGER.info("Hello Fabric world!");
+        GameManager.initialize();
+		MineopolyCommands.register();
+
+        LOGGER.info("MINEOPOLY game manager initialized!");
+        LOGGER.info("MINEOPOLY successfully loaded!");
 	}
 
 	public static Identifier id(String path) {
