@@ -54,6 +54,28 @@ class SpecialTileManagerTest {
     }
 
     @Test
+    void chanceAndCommunityDeckPositionsSurviveSnapshotRestore() {
+        ChanceCommunityManager cards = new ChanceCommunityManager(
+                java.util.List.of(
+                        new ChanceCommunityManager.Card("First", ChanceCommunityManager.Effect.COLLECT, 10),
+                        new ChanceCommunityManager.Card("Second", ChanceCommunityManager.Effect.COLLECT, 20)),
+                java.util.List.of(
+                        new ChanceCommunityManager.Card("Village first", ChanceCommunityManager.Effect.COLLECT, 5),
+                        new ChanceCommunityManager.Card("Village second", ChanceCommunityManager.Effect.COLLECT, 15)));
+        PlayerPosition chancePosition = at(BoardTileType.CHANCE);
+        PlayerPosition communityPosition = at(BoardTileType.COMMUNITY);
+        cards.draw(chancePosition, board, economy, 200);
+        cards.draw(communityPosition, board, economy, 200);
+
+        ChanceCommunityManager restored = ChanceCommunityManager.restore(cards.snapshot());
+        var nextChance = restored.draw(chancePosition, board, economy, 200);
+        var nextCommunity = restored.draw(communityPosition, board, economy, 200);
+
+        assertEquals("Second", nextChance.card().description());
+        assertEquals("Village second", nextCommunity.card().description());
+    }
+
+    @Test
     void taxUsesCallerConfiguredAmount() {
         PlayerPosition position = at(BoardTileType.TAX);
         int balance = economy.getBalance(playerId).orElseThrow();

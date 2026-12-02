@@ -129,12 +129,15 @@ public final class TurnManager {
     public Snapshot snapshot() {
         return new Snapshot(playerOrder, getCurrentPlayerId(), consecutiveDoubles,
                 eliminatedPlayers.stream().toList(), jailAttempts.entrySet().stream()
-                        .map(entry -> new JailedPlayerSnapshot(entry.getKey(), entry.getValue())).toList());
+                        .map(entry -> new JailedPlayerSnapshot(entry.getKey(), entry.getValue())).toList(),
+                Optional.of(specialTileManager.cardSnapshot()));
     }
 
     public static TurnManager restore(Snapshot snapshot) {
         Objects.requireNonNull(snapshot, "Turn snapshot cannot be null");
-        TurnManager turns = new TurnManager(snapshot.playerOrder());
+        TurnManager turns = new TurnManager(snapshot.playerOrder(), new SpecialTileManager(
+                snapshot.cardDecks().map(ChanceCommunityManager::restore)
+                        .orElseGet(ChanceCommunityManager::new)));
         for (UUID eliminated : snapshot.eliminatedPlayers()) {
             if (!turns.playerOrder.contains(eliminated)) {
                 throw new IllegalArgumentException("Eliminated player is outside turn order");
@@ -160,7 +163,8 @@ public final class TurnManager {
 
     public record Snapshot(List<UUID> playerOrder, UUID currentPlayerId,
                            int consecutiveDoubles, List<UUID> eliminatedPlayers,
-                           List<JailedPlayerSnapshot> jailedPlayers) {
+                           List<JailedPlayerSnapshot> jailedPlayers,
+                           Optional<ChanceCommunityManager.Snapshot> cardDecks) {
         public static final Codec<Snapshot> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.listOf().fieldOf("player_order")
                                 .forGetter(Snapshot::playerOrder),
@@ -170,12 +174,15 @@ public final class TurnManager {
                         UUID_CODEC.listOf().optionalFieldOf("eliminated_players", List.of())
                                 .forGetter(Snapshot::eliminatedPlayers),
                         JailedPlayerSnapshot.CODEC.listOf().optionalFieldOf("jailed_players", List.of())
-                                .forGetter(Snapshot::jailedPlayers))
+                                .forGetter(Snapshot::jailedPlayers),
+                        ChanceCommunityManager.Snapshot.CODEC.optionalFieldOf("card_decks")
+                                .forGetter(Snapshot::cardDecks))
                         .apply(instance, Snapshot::new));
         public Snapshot {
             playerOrder = List.copyOf(playerOrder);
             eliminatedPlayers = List.copyOf(eliminatedPlayers);
             jailedPlayers = List.copyOf(jailedPlayers);
+            Objects.requireNonNull(cardDecks, "Card deck snapshot cannot be null");
             if (playerOrder.isEmpty() || consecutiveDoubles < 0 || consecutiveDoubles > 2) {
                 throw new IllegalArgumentException("Invalid turn snapshot");
             }

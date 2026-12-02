@@ -6,6 +6,8 @@ import com.mineopoly.board.BoardTileType;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.economy.TransactionResult;
 import com.mineopoly.player.PlayerPosition;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.Random;
 
 /** Draws and resolves the Minecraft-themed Chance and Community decks. */
 public final class ChanceCommunityManager {
+    private static final Codec<Effect> EFFECT_CODEC = Codec.STRING.xmap(Effect::valueOf, Effect::name);
     private final List<Card> chanceDeck;
     private final List<Card> communityDeck;
     private int chanceIndex;
@@ -56,10 +59,12 @@ public final class ChanceCommunityManager {
         int index;
         if (tile.type() == BoardTileType.CHANCE) {
             deck = chanceDeck;
-            index = chanceIndex++ % chanceDeck.size();
+            index = chanceIndex;
+            chanceIndex = (chanceIndex + 1) % chanceDeck.size();
         } else if (tile.type() == BoardTileType.COMMUNITY) {
             deck = communityDeck;
-            index = communityIndex++ % communityDeck.size();
+            index = communityIndex;
+            communityIndex = (communityIndex + 1) % communityDeck.size();
         } else {
             throw new IllegalArgumentException("Player is not on a Chance or Community tile");
         }
@@ -107,6 +112,39 @@ public final class ChanceCommunityManager {
         return List.copyOf(cards);
     }
 
+    public Snapshot snapshot() {
+        return new Snapshot(chanceDeck, chanceIndex, communityDeck, communityIndex);
+    }
+
+    public static ChanceCommunityManager restore(Snapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Card deck snapshot cannot be null");
+        ChanceCommunityManager manager = new ChanceCommunityManager(
+                snapshot.chanceDeck(), snapshot.communityDeck());
+        manager.chanceIndex = snapshot.chanceIndex();
+        manager.communityIndex = snapshot.communityIndex();
+        return manager;
+    }
+
+    public record Snapshot(List<Card> chanceDeck, int chanceIndex,
+                           List<Card> communityDeck, int communityIndex) {
+        public static final Codec<Snapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(Card.CODEC.listOf().fieldOf("chance_deck")
+                                .forGetter(Snapshot::chanceDeck),
+                        Codec.INT.fieldOf("chance_index").forGetter(Snapshot::chanceIndex),
+                        Card.CODEC.listOf().fieldOf("community_deck")
+                                .forGetter(Snapshot::communityDeck),
+                        Codec.INT.fieldOf("community_index").forGetter(Snapshot::communityIndex))
+                        .apply(instance, Snapshot::new));
+        public Snapshot {
+            chanceDeck = checkedDeck(chanceDeck, "Chance");
+            communityDeck = checkedDeck(communityDeck, "Community");
+            if (chanceIndex < 0 || chanceIndex >= chanceDeck.size()
+                    || communityIndex < 0 || communityIndex >= communityDeck.size()) {
+                throw new IllegalArgumentException("Saved card index is outside its deck");
+            }
+        }
+    }
+
     private static List<Card> defaultChanceCards() {
         return List.of(
                 new Card("Find an emerald cache: collect 50 coins", Effect.COLLECT, 50),
@@ -137,6 +175,11 @@ public final class ChanceCommunityManager {
 
     /** One card instruction; monetary effects require a positive amount. */
     public record Card(String description, Effect effect, int amount) {
+        public static final Codec<Card> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(Codec.STRING.fieldOf("description").forGetter(Card::description),
+                        EFFECT_CODEC.fieldOf("effect").forGetter(Card::effect),
+                        Codec.INT.fieldOf("amount").forGetter(Card::amount))
+                        .apply(instance, Card::new));
         public Card {
             Objects.requireNonNull(description, "Card description cannot be null");
             Objects.requireNonNull(effect, "Card effect cannot be null");

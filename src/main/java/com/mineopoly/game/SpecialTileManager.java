@@ -25,6 +25,8 @@ public final class SpecialTileManager {
         this.cardManager = Objects.requireNonNull(cardManager, "Card manager cannot be null");
     }
 
+    ChanceCommunityManager.Snapshot cardSnapshot() { return cardManager.snapshot(); }
+
     /** Resolves the tile at the player's current position. */
     public SpecialTileResult resolve(
             PlayerPosition position,
