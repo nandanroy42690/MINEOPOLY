@@ -100,6 +100,21 @@ class BoardWorldGeneratorTest {
     }
 
     @Test
+    void centralInstructionsArePlacedBelowTheLogo() {
+        var instructionChunk = new BoardPosition(3, 7);
+
+        assertEquals(Blocks.WHITE_CONCRETE,
+                BoardWorldGenerator.expectedFloorBlock(
+                        instructionChunk, board, 0, 2));
+        assertEquals(Blocks.POLISHED_ANDESITE,
+                BoardWorldGenerator.expectedFloorBlock(
+                        instructionChunk, board, 2, 2));
+        assertEquals(Blocks.WHITE_CONCRETE,
+                BoardWorldGenerator.expectedFloorBlock(
+                        new BoardPosition(2, 8), board, 4, 0));
+    }
+
+    @Test
     void localTileCoordinatesMustBeInRange() {
         assertThrows(IllegalArgumentException.class,
                 () -> BoardWorldGenerator.expectedFloorBlock(

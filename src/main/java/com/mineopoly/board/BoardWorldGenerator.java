@@ -16,6 +16,11 @@ public final class BoardWorldGenerator {
     private static final int LOGO_CHARACTER_WIDTH = 6;
     private static final int LOGO_START_X = 42;
     private static final int LOGO_START_Z = 89;
+    private static final int INSTRUCTION_PIXEL_SCALE = 2;
+    private static final int INSTRUCTION_CHARACTER_WIDTH = 4;
+    private static final String[] INSTRUCTIONS = {"ROLL TO PLAY", "BUY BUILD TRADE"};
+    private static final int[] INSTRUCTION_START_X = {48, 36};
+    private static final int[] INSTRUCTION_START_Z = {112, 128};
     private static final String[][] LOGO_GLYPHS = {
             {"10001", "11011", "10101", "10101", "10001", "10001", "10001"}, // M
             {"11111", "00100", "00100", "00100", "00100", "00100", "11111"}, // I
@@ -72,6 +77,18 @@ public final class BoardWorldGenerator {
     private static final String[] CUSTOM_MARKER = {
             "00100", "01110", "11111", "01110", "00100"
     };
+    private static final String[] FONT_R = {"110", "101", "110", "101", "101"};
+    private static final String[] FONT_O = {"010", "101", "101", "101", "010"};
+    private static final String[] FONT_L = {"100", "100", "100", "100", "111"};
+    private static final String[] FONT_T = {"111", "010", "010", "010", "010"};
+    private static final String[] FONT_P = {"110", "101", "110", "100", "100"};
+    private static final String[] FONT_A = {"010", "101", "111", "101", "101"};
+    private static final String[] FONT_Y = {"101", "101", "010", "010", "010"};
+    private static final String[] FONT_B = {"110", "101", "110", "101", "110"};
+    private static final String[] FONT_U = {"101", "101", "101", "101", "111"};
+    private static final String[] FONT_I = {"111", "010", "010", "010", "111"};
+    private static final String[] FONT_D = {"110", "101", "101", "101", "110"};
+    private static final String[] FONT_E = {"111", "100", "110", "100", "111"};
 
     private BoardWorldGenerator() { }
 
@@ -169,6 +186,9 @@ public final class BoardWorldGenerator {
                 : null;
         if (tile == null && isLogoPixel(position, localX, localZ)) {
             return Blocks.GOLD_BLOCK;
+        }
+        if (tile == null && isInstructionPixel(position, localX, localZ)) {
+            return Blocks.WHITE_CONCRETE;
         }
         if (isTileEdge(localX, localZ)) {
             return Blocks.BLACK_CONCRETE;
@@ -279,6 +299,56 @@ public final class BoardWorldGenerator {
         int row = pixelZ / LOGO_PIXEL_SCALE;
         return column < 5
                 && LOGO_GLYPHS[character][row].charAt(column) == '1';
+    }
+
+    private static boolean isInstructionPixel(
+            BoardPosition position,
+            int localX,
+            int localZ
+    ) {
+        int boardX = position.x() * BLOCKS_PER_TILE + localX;
+        int boardZ = position.z() * BLOCKS_PER_TILE + localZ;
+        for (int line = 0; line < INSTRUCTIONS.length; line++) {
+            int pixelX = boardX - INSTRUCTION_START_X[line];
+            int pixelZ = boardZ - INSTRUCTION_START_Z[line];
+            int lineWidth = INSTRUCTIONS[line].length()
+                    * INSTRUCTION_CHARACTER_WIDTH * INSTRUCTION_PIXEL_SCALE;
+            int lineHeight = 5 * INSTRUCTION_PIXEL_SCALE;
+            if (pixelX < 0 || pixelX >= lineWidth
+                    || pixelZ < 0 || pixelZ >= lineHeight) {
+                continue;
+            }
+
+            int character = pixelX
+                    / (INSTRUCTION_CHARACTER_WIDTH * INSTRUCTION_PIXEL_SCALE);
+            int column = (pixelX / INSTRUCTION_PIXEL_SCALE)
+                    % INSTRUCTION_CHARACTER_WIDTH;
+            int row = pixelZ / INSTRUCTION_PIXEL_SCALE;
+            char letter = INSTRUCTIONS[line].charAt(character);
+            return letter != ' ' && column < 3
+                    && instructionGlyph(letter)[row].charAt(column) == '1';
+        }
+        return false;
+    }
+
+    private static String[] instructionGlyph(char letter) {
+        return switch (letter) {
+            case 'R' -> FONT_R;
+            case 'O' -> FONT_O;
+            case 'L' -> FONT_L;
+            case 'T' -> FONT_T;
+            case 'P' -> FONT_P;
+            case 'A' -> FONT_A;
+            case 'Y' -> FONT_Y;
+            case 'B' -> FONT_B;
+            case 'U' -> FONT_U;
+            case 'I' -> FONT_I;
+            case 'D' -> FONT_D;
+            case 'E' -> FONT_E;
+            default -> throw new IllegalArgumentException(
+                    "Unsupported instruction character: " + letter
+            );
+        };
     }
 
     private static Block tileBaseBlock(BoardTile tile) {

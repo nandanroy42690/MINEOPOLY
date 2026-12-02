@@ -29,7 +29,7 @@ The origin is a block coordinate and must be aligned to chunk boundaries (both v
 
 Players can view board command help with `/mineopoly board`. Once generation is complete, use `/mineopoly board go` to travel to the GO tile. Use `/mineopoly board return` to return to the overworld server spawn; the command checks for a safe landing spot first. The board location and generation version are saved with the world.
 
-The board currently generates in the dimension where the operator runs the command. It has themed property floors, special-tile markers, a tile grid, and a block-built central logo. Detailed district buildings, signs, status displays, and a dedicated dimension are not implemented yet.
+The board currently generates in the dimension where the operator runs the command. It has themed property floors, special-tile mosaics, a tile grid, and a block-built central logo with floor instructions. Detailed district buildings, signs, dynamic status displays, and a dedicated dimension are not implemented yet.
 
 ## Start a game
 
