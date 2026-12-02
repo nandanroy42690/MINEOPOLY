@@ -2,6 +2,7 @@ package com.mineopoly.command;
 
 import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.server.MineopolyServer;
+import com.mineopoly.board.BoardWorldGenerator;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -18,6 +19,23 @@ public final class MineopolyGameCommands {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(Commands.literal("mineopoly")
+                        .then(Commands.literal("board").requires(source -> source.getPlayer() != null
+                                && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
+                                .then(Commands.literal("generate")
+                                        .then(Commands.argument("originX", IntegerArgumentType.integer())
+                                                .then(Commands.argument("originZ", IntegerArgumentType.integer())
+                                                        .executes(context -> {
+                                                            var source = context.getSource();
+                                                            int blocks = BoardWorldGenerator.generate(
+                                                                    source.getLevel(),
+                                                                    IntegerArgumentType.getInteger(context, "originX"),
+                                                                    IntegerArgumentType.getInteger(context, "originZ"));
+                                                            source.sendSuccess(() -> Component.literal(
+                                                                    "Generated the 12x12 chunk board at y="
+                                                                            + com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL
+                                                                            + " (" + blocks + " floor blocks)."), true);
+                                                            return 1;
+                                                        })))))
                         .then(Commands.literal("game")
                                 .executes(context -> {
                                     var source = context.getSource();

@@ -1,0 +1,70 @@
+package com.mineopoly.board;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import java.util.Objects;
+
+/** Builds the board's 12 by 12 chunk footprint as colored block floors. */
+public final class BoardWorldGenerator {
+    private static final int BLOCKS_PER_TILE = BoardConfig.CHUNK_SIZE_BLOCKS;
+
+    private BoardWorldGenerator() { }
+
+    /** Places the board floor at the configured Y level using block coordinates as its origin. */
+    public static int generate(ServerLevel level, int originX, int originZ) {
+        Objects.requireNonNull(level, "World cannot be null");
+        BoardManager board = new BoardManager();
+        int placed = 0;
+        for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
+            for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
+                BoardPosition position = new BoardPosition(chunkX, chunkZ);
+                Block floor = position.isPerimeter()
+                        ? tileBlock(board.getTile(position.getPerimeterIndex()))
+                        : Blocks.POLISHED_ANDESITE;
+                int startX = position.toWorldBlockX(originX);
+                int startZ = position.toWorldBlockZ(originZ);
+                for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
+                    for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
+                        level.setBlock(new BlockPos(startX + localX, BoardConfig.BOARD_Y_LEVEL,
+                                startZ + localZ), floor.defaultBlockState(), 3);
+                        placed++;
+                    }
+                }
+            }
+        }
+        return placed;
+    }
+
+    private static Block tileBlock(BoardTile tile) {
+        if (tile.type() == BoardTileType.PROPERTY) {
+            return switch (tile.propertyGroup()) {
+                case PLAINS_RESIDENTIAL -> Blocks.LIGHT_GRAY_CONCRETE;
+                case DESERT_MARKETPLACE -> Blocks.YELLOW_CONCRETE;
+                case SNOWFALL_HEIGHTS -> Blocks.LIGHT_BLUE_CONCRETE;
+                case FOREST_QUARTER -> Blocks.LIME_CONCRETE;
+                case OCEANFRONT_DISTRICT -> Blocks.CYAN_CONCRETE;
+                case INDUSTRIAL_DISTRICT -> Blocks.ORANGE_CONCRETE;
+                case NETHERWORKS -> Blocks.RED_CONCRETE;
+                case ENDGAME_HEIGHTS -> Blocks.PURPLE_CONCRETE;
+            };
+        }
+        return switch (tile.type()) {
+            case GO -> Blocks.EMERALD_BLOCK;
+            case JAIL, GO_TO_JAIL -> Blocks.IRON_BARS;
+            case FREE_PARKING -> Blocks.GOLD_BLOCK;
+            case TAX -> Blocks.REDSTONE_BLOCK;
+            case CHANCE -> Blocks.CHEST;
+            case COMMUNITY -> Blocks.BARREL;
+            case TRANSPORT -> Blocks.RAIL;
+            case UTILITY -> Blocks.COPPER_BLOCK;
+            case MOB_ENCOUNTER -> Blocks.BONE_BLOCK;
+            case MINING_BONUS -> Blocks.RAW_IRON_BLOCK;
+            case VILLAGE_TRADE -> Blocks.EMERALD_BLOCK;
+            case NETHER_PORTAL -> Blocks.OBSIDIAN;
+            case CUSTOM -> Blocks.WHITE_CONCRETE;
+            case PROPERTY -> throw new IllegalStateException("Property tile has no group");
+        };
+    }
+}
