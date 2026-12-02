@@ -3,6 +3,8 @@ package com.mineopoly.game;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.player.PlayerPosition;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.mineopoly.board.BoardManager;
 import com.mineopoly.board.BoardTileType;
 import com.mineopoly.economy.EconomyManager;
@@ -20,6 +22,7 @@ import java.util.UUID;
 
 /** Maintains turn order and exposes dice and movement operations for the active player. */
 public final class TurnManager {
+    private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
 
     private final List<UUID> playerOrder;
     private final Set<UUID> eliminatedPlayers = new HashSet<>();
@@ -107,6 +110,50 @@ public final class TurnManager {
     /** Returns the active player's consecutive doubles count (0 through 2). */
     public int getConsecutiveDoubles() {
         return consecutiveDoubles;
+    }
+
+    public Snapshot snapshot() {
+        return new Snapshot(playerOrder, getCurrentPlayerId(), consecutiveDoubles,
+                eliminatedPlayers.stream().toList());
+    }
+
+    public static TurnManager restore(Snapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Turn snapshot cannot be null");
+        TurnManager turns = new TurnManager(snapshot.playerOrder());
+        for (UUID eliminated : snapshot.eliminatedPlayers()) {
+            if (!turns.playerOrder.contains(eliminated)) {
+                throw new IllegalArgumentException("Eliminated player is outside turn order");
+            }
+            turns.eliminatedPlayers.add(eliminated);
+        }
+        if (snapshot.currentPlayerId() == null
+                || !turns.playerOrder.contains(snapshot.currentPlayerId())
+                || turns.eliminatedPlayers.contains(snapshot.currentPlayerId())) {
+            throw new IllegalArgumentException("Current player is not active in the turn order");
+        }
+        turns.currentPlayerIndex = turns.playerOrder.indexOf(snapshot.currentPlayerId());
+        turns.consecutiveDoubles = snapshot.consecutiveDoubles();
+        return turns;
+    }
+
+    public record Snapshot(List<UUID> playerOrder, UUID currentPlayerId,
+                           int consecutiveDoubles, List<UUID> eliminatedPlayers) {
+        public static final Codec<Snapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(UUID_CODEC.listOf().fieldOf("player_order")
+                                .forGetter(Snapshot::playerOrder),
+                        UUID_CODEC.fieldOf("current_player").forGetter(Snapshot::currentPlayerId),
+                        Codec.INT.optionalFieldOf("consecutive_doubles", 0)
+                                .forGetter(Snapshot::consecutiveDoubles),
+                        UUID_CODEC.listOf().optionalFieldOf("eliminated_players", List.of())
+                                .forGetter(Snapshot::eliminatedPlayers))
+                        .apply(instance, Snapshot::new));
+        public Snapshot {
+            playerOrder = List.copyOf(playerOrder);
+            eliminatedPlayers = List.copyOf(eliminatedPlayers);
+            if (playerOrder.isEmpty() || consecutiveDoubles < 0 || consecutiveDoubles > 2) {
+                throw new IllegalArgumentException("Invalid turn snapshot");
+            }
+        }
     }
 
     /** Returns the immutable turn order. */

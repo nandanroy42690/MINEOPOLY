@@ -72,7 +72,8 @@ public final class MineopolyServer {
         EconomyManager economyManager =
                 new EconomyManager(playerManager, savedData);
         GameSessionManager gameSessionManager =
-                new GameSessionManager(playerManager, economyManager, ownershipManager);
+                new GameSessionManager(playerManager, economyManager, ownershipManager, savedData);
+        int restoredSessions = gameSessionManager.restore(savedData.getGameSessions());
 
         synchronized (PLAYER_MANAGERS) {
             PLAYER_MANAGERS.put(server, playerManager);
@@ -99,6 +100,7 @@ public final class MineopolyServer {
         MINEOPOLY.LOGGER.info(
                 "MINEOPOLY economy manager initialized!"
         );
+        MINEOPOLY.LOGGER.info("Restored {} MINEOPOLY game sessions.", restoredSessions);
     }
 
     private static void onServerStopping(MinecraftServer server) {

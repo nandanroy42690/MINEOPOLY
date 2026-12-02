@@ -1,6 +1,7 @@
 package com.mineopoly.game;
 
 import com.mineopoly.board.BoardManager;
+import com.mineopoly.board.BoardConfig;
 import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
@@ -8,6 +9,8 @@ import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.player.PlayerPosition;
 import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.PropertyDevelopmentManager;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -22,7 +25,10 @@ import java.util.function.Supplier;
 public final class GameSessionManager {
     public static final int GO_SALARY = 200;
     public static final int TAX_AMOUNT = 100;
+    private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
+    private static final Codec<GameStatus> STATUS_CODEC = Codec.STRING.xmap(GameStatus::valueOf, GameStatus::name);
     private final MineopolyPlayerManager players;
+    private final MineopolySavedData savedData;
     private final EconomyManager economy;
     private final OwnershipManager ownership;
     private final PropertyDevelopmentManager development;
@@ -34,20 +40,34 @@ public final class GameSessionManager {
 
     public GameSessionManager(MineopolyPlayerManager players) {
         this(players, new EconomyManager(players, new MineopolySavedData()),
-                new OwnershipManager(players), DiceManager::new);
+                new OwnershipManager(players), null, DiceManager::new);
     }
 
     public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
                               OwnershipManager ownership) {
-        this(players, economy, ownership, DiceManager::new);
+        this(players, economy, ownership, null, DiceManager::new);
     }
 
     public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
                               OwnershipManager ownership, Supplier<DiceManager> diceFactory) {
+        this(players, economy, ownership, null, diceFactory);
+    }
+
+    public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
+                              OwnershipManager ownership, MineopolySavedData savedData) {
+        this(players, economy, ownership, savedData, DiceManager::new);
+    }
+
+    public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
+                              OwnershipManager ownership, MineopolySavedData savedData,
+                              Supplier<DiceManager> diceFactory) {
         this.players = Objects.requireNonNull(players, "Player manager cannot be null");
+        this.savedData = savedData;
         this.economy = Objects.requireNonNull(economy, "Economy manager cannot be null");
         this.ownership = Objects.requireNonNull(ownership, "Ownership manager cannot be null");
-        this.development = new PropertyDevelopmentManager(ownership, economy);
+        this.development = savedData == null
+                ? new PropertyDevelopmentManager(ownership, economy)
+                : new PropertyDevelopmentManager(ownership, economy, savedData);
         this.board = new BoardManager();
         this.propertyMapping = PropertyBoardMapping.create(board);
         this.diceFactory = Objects.requireNonNull(diceFactory, "Dice factory cannot be null");
@@ -59,6 +79,7 @@ public final class GameSessionManager {
         Session session = new Session(UUID.randomUUID(), hostId);
         sessions.put(session.id, session);
         playerSessions.put(hostId, session.id);
+        persist();
         return view(session);
     }
 
@@ -77,6 +98,7 @@ public final class GameSessionManager {
         if (session.players.size() >= MineopolyPlayerManager.MIN_PLAYERS) {
             session.status = GameStatus.READY;
         }
+        persist();
         return view(session);
     }
 
@@ -89,6 +111,7 @@ public final class GameSessionManager {
         session.dice = Objects.requireNonNull(diceFactory.get(), "Dice factory returned null");
         session.players.forEach(id -> session.positions.put(id, new PlayerPosition(id)));
         session.status = GameStatus.IN_PROGRESS;
+        persist();
         return view(session);
     }
 
@@ -105,8 +128,10 @@ public final class GameSessionManager {
         if (position == null) {
             throw new IllegalStateException("Player has no position in this game.");
         }
-        return session.turns.playTurn(position, session.dice, new MovementManager(),
+        TurnManager.TurnResult result = session.turns.playTurn(position, session.dice, new MovementManager(),
                 economy, GO_SALARY, TAX_AMOUNT, board, propertyMapping, ownership, development);
+        persist();
+        return result;
     }
 
     public synchronized Optional<Integer> getPosition(UUID sessionId, UUID playerId) {
@@ -121,6 +146,7 @@ public final class GameSessionManager {
             throw new IllegalStateException("Only an active game can be paused.");
         }
         session.status = GameStatus.PAUSED;
+        persist();
         return view(session);
     }
 
@@ -130,6 +156,7 @@ public final class GameSessionManager {
             throw new IllegalStateException("Only a paused game can be resumed.");
         }
         session.status = GameStatus.IN_PROGRESS;
+        persist();
         return view(session);
     }
 
@@ -162,6 +189,7 @@ public final class GameSessionManager {
         } else {
             updateWaitingStatus(session);
         }
+        persist();
         return view(session);
     }
 
@@ -176,6 +204,7 @@ public final class GameSessionManager {
         session.winnerId = winnerId;
         session.status = GameStatus.FINISHED;
         session.players.forEach(playerSessions::remove);
+        persist();
         return view(session);
     }
 
@@ -188,6 +217,7 @@ public final class GameSessionManager {
         session.players.forEach(playerSessions::remove);
         session.players.clear();
         session.winnerId = null;
+        persist();
         return view(session);
     }
 
@@ -202,6 +232,89 @@ public final class GameSessionManager {
 
     public synchronized List<SessionView> getSessions() {
         return sessions.values().stream().map(this::view).toList();
+    }
+
+    public synchronized List<SessionSnapshot> snapshots() {
+        return sessions.values().stream()
+                .filter(session -> session.status != GameStatus.FINISHED
+                        && session.status != GameStatus.CANCELLED)
+                .map(this::snapshot)
+                .toList();
+    }
+
+    /** Restores valid sessions and leaves games interrupted by restart paused. */
+    public synchronized int restore(List<SessionSnapshot> savedSessions) {
+        Objects.requireNonNull(savedSessions, "Saved sessions cannot be null");
+        sessions.clear();
+        playerSessions.clear();
+        int restored = 0;
+        for (SessionSnapshot snapshot : savedSessions) {
+            try {
+                Session session = restoreOne(snapshot);
+                if (sessions.containsKey(session.id)
+                        || session.players.stream().anyMatch(playerSessions::containsKey)) {
+                    continue;
+                }
+                sessions.put(session.id, session);
+                session.players.forEach(player -> playerSessions.put(player, session.id));
+                restored++;
+            } catch (RuntimeException ignored) {
+                // Skip stale or malformed saves so they do not prevent server startup.
+            }
+        }
+        persist();
+        return restored;
+    }
+
+    private Session restoreOne(SessionSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Session snapshot cannot be null");
+        if (snapshot.playerIds().isEmpty() || !snapshot.playerIds().contains(snapshot.hostId())
+                || snapshot.playerIds().stream().anyMatch(id -> !players.isRegistered(id))) {
+            throw new IllegalArgumentException("Saved session has invalid players or host");
+        }
+        Session session = new Session(snapshot.id(), snapshot.hostId());
+        session.players.clear();
+        session.players.addAll(snapshot.playerIds());
+        session.status = snapshot.status() == GameStatus.IN_PROGRESS
+                ? GameStatus.PAUSED : snapshot.status();
+        if (session.status == GameStatus.FINISHED || session.status == GameStatus.CANCELLED) {
+            throw new IllegalArgumentException("Terminal session cannot be restored");
+        }
+        if (snapshot.turnState().isPresent()) {
+            session.turns = TurnManager.restore(snapshot.turnState().get());
+            session.dice = Objects.requireNonNull(diceFactory.get(), "Dice factory returned null");
+            for (PositionSnapshot savedPosition : snapshot.positions()) {
+                PlayerPosition position = new PlayerPosition(savedPosition.playerId());
+                position.setPositionIndex(savedPosition.positionIndex());
+                if (session.positions.put(savedPosition.playerId(), position) != null) {
+                    throw new IllegalArgumentException("Duplicate saved player position");
+                }
+            }
+            if (!session.positions.keySet().equals(java.util.Set.copyOf(snapshot.playerIds()))
+                    || !session.turns.getActivePlayerIds().equals(snapshot.playerIds())) {
+                throw new IllegalArgumentException("Saved turn and player states do not match");
+            }
+            session.status = GameStatus.PAUSED;
+        } else if (!snapshot.positions().isEmpty() || session.status == GameStatus.PAUSED) {
+            throw new IllegalArgumentException("Saved game is missing turn state");
+        }
+        return session;
+    }
+
+    private SessionSnapshot snapshot(Session session) {
+        Optional<TurnManager.Snapshot> turnState = session.turns == null
+                ? Optional.empty() : Optional.of(session.turns.snapshot());
+        List<PositionSnapshot> positions = session.positions.values().stream()
+                .map(position -> new PositionSnapshot(position.getPlayerId(), position.getPositionIndex()))
+                .toList();
+        GameStatus savedStatus = session.status == GameStatus.IN_PROGRESS
+                ? GameStatus.PAUSED : session.status;
+        return new SessionSnapshot(session.id, session.hostId, savedStatus,
+                session.players, positions, turnState);
+    }
+
+    private void persist() {
+        if (savedData != null) savedData.setGameSessions(snapshots());
     }
 
     private void finishWithRemainingPlayer(Session session) {
@@ -279,5 +392,41 @@ public final class GameSessionManager {
         }
         public Optional<UUID> currentPlayer() { return Optional.ofNullable(currentPlayerId); }
         public Optional<UUID> winner() { return Optional.ofNullable(winnerId); }
+    }
+
+    public record PositionSnapshot(UUID playerId, int positionIndex) {
+        public static final Codec<PositionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(UUID_CODEC.fieldOf("player_id").forGetter(PositionSnapshot::playerId),
+                        Codec.INT.fieldOf("position").forGetter(PositionSnapshot::positionIndex))
+                        .apply(instance, PositionSnapshot::new));
+        public PositionSnapshot {
+            Objects.requireNonNull(playerId, "Player ID cannot be null");
+            if (positionIndex < 0 || positionIndex >= BoardConfig.PERIMETER_SIZE) {
+                throw new IllegalArgumentException("Saved position is outside the board");
+            }
+        }
+    }
+
+    public record SessionSnapshot(UUID id, UUID hostId, GameStatus status,
+                                  List<UUID> playerIds, List<PositionSnapshot> positions,
+                                  Optional<TurnManager.Snapshot> turnState) {
+        public static final Codec<SessionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(UUID_CODEC.fieldOf("id").forGetter(SessionSnapshot::id),
+                        UUID_CODEC.fieldOf("host_id").forGetter(SessionSnapshot::hostId),
+                        STATUS_CODEC.fieldOf("status").forGetter(SessionSnapshot::status),
+                        UUID_CODEC.listOf().fieldOf("players").forGetter(SessionSnapshot::playerIds),
+                        PositionSnapshot.CODEC.listOf().optionalFieldOf("positions", List.of())
+                                .forGetter(SessionSnapshot::positions),
+                        TurnManager.Snapshot.CODEC.optionalFieldOf("turn_state")
+                                .forGetter(SessionSnapshot::turnState))
+                        .apply(instance, SessionSnapshot::new));
+        public SessionSnapshot {
+            Objects.requireNonNull(id, "Session ID cannot be null");
+            Objects.requireNonNull(hostId, "Host ID cannot be null");
+            Objects.requireNonNull(status, "Status cannot be null");
+            playerIds = List.copyOf(playerIds);
+            positions = List.copyOf(positions);
+            Objects.requireNonNull(turnState, "Turn state cannot be null");
+        }
     }
 }

@@ -8,6 +8,7 @@ import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.property.PropertyBoardMapping;
 import java.util.concurrent.atomic.AtomicInteger;
+import com.mojang.serialization.JsonOps;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -109,6 +110,7 @@ class GameSessionManagerTest {
     @Test
     void activeSessionRollResolvesLandingAndAdvancesItsOwnTurn() {
         MineopolySavedData saved = new MineopolySavedData();
+        for (var player : players.getPlayers()) saved.savePlayer(player);
         EconomyManager economy = new EconomyManager(players, saved);
         OwnershipManager ownership = new OwnershipManager(players, saved);
         BoardManager board = new BoardManager();
@@ -131,5 +133,37 @@ class GameSessionManagerTest {
         assertEquals(guest, gameplay.get(lobby.id()).orElseThrow().currentPlayerId());
         assertEquals(MineopolyPlayer.STARTING_BALANCE - result.landing().transaction().amount(),
                 economy.getBalance(host).orElseThrow());
+    }
+
+    @Test
+    void interruptedGameRestoresPausedWithPositionsAndCurrentTurn() {
+        MineopolySavedData saved = new MineopolySavedData();
+        for (var player : players.getPlayers()) saved.savePlayer(player);
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        var firstServer = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = firstServer.create(host);
+        firstServer.join(lobby.id(), guest);
+        firstServer.start(lobby.id(), host);
+        firstServer.playTurn(lobby.id(), host);
+
+        assertEquals(GameStatus.PAUSED, saved.getGameSessions().get(0).status());
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        MineopolySavedData restoredData = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        EconomyManager restoredEconomy = new EconomyManager(players, restoredData);
+        OwnershipManager restoredOwnership = new OwnershipManager(players, restoredData);
+        restoredData.getOwnerships().forEach(restoredOwnership::restoreOwnership);
+        var restartedServer = new GameSessionManager(players, restoredEconomy, restoredOwnership, restoredData,
+                () -> new DiceManager(() -> 1));
+        assertEquals(1, restartedServer.restore(restoredData.getGameSessions()));
+        var restored = restartedServer.get(lobby.id()).orElseThrow();
+        assertEquals(GameStatus.PAUSED, restored.status());
+        assertEquals(guest, restored.currentPlayerId());
+        assertEquals(5, restored.playerPositions().get(host));
+        assertEquals(lobby.id(), restartedServer.getForPlayer(guest).orElseThrow().id());
+        assertThrows(IllegalStateException.class, () -> restartedServer.playTurn(lobby.id(), guest));
+        assertEquals(GameStatus.IN_PROGRESS, restartedServer.resume(lobby.id(), host).status());
     }
 }

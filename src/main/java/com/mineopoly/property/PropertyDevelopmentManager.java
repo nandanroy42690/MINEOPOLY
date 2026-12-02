@@ -2,7 +2,10 @@ package com.mineopoly.property;
 
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.economy.TransactionResult;
+import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.ownership.OwnershipManager;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +20,7 @@ public final class PropertyDevelopmentManager {
 
     private final OwnershipManager ownershipManager;
     private final EconomyManager economyManager;
+    private final MineopolySavedData savedData;
     private final Map<String, Integer> buildingLevels = new HashMap<>();
     private final Map<String, Integer> mortgages = new HashMap<>();
 
@@ -24,8 +28,18 @@ public final class PropertyDevelopmentManager {
             OwnershipManager ownershipManager,
             EconomyManager economyManager
     ) {
+        this(ownershipManager, economyManager, null);
+    }
+
+    public PropertyDevelopmentManager(
+            OwnershipManager ownershipManager,
+            EconomyManager economyManager,
+            MineopolySavedData savedData
+    ) {
         this.ownershipManager = Objects.requireNonNull(ownershipManager, "Ownership manager cannot be null");
         this.economyManager = Objects.requireNonNull(economyManager, "Economy manager cannot be null");
+        this.savedData = savedData;
+        if (savedData != null) restore(savedData.getDevelopmentStates());
     }
 
     /** Builds one house, subject to complete-set, inventory, and even-building rules. */
@@ -56,6 +70,7 @@ public final class PropertyDevelopmentManager {
             return result(Outcome.PAYMENT_FAILED, propertyId, level, payment);
         }
         buildingLevels.put(propertyId, level + 1);
+        persist();
         return result(Outcome.HOUSE_BUILT, propertyId, level + 1, payment);
     }
 
@@ -87,6 +102,7 @@ public final class PropertyDevelopmentManager {
             return result(Outcome.PAYMENT_FAILED, propertyId, level, payment);
         }
         buildingLevels.put(propertyId, 5);
+        persist();
         return result(Outcome.HOTEL_BUILT, propertyId, 5, payment);
     }
 
@@ -117,6 +133,7 @@ public final class PropertyDevelopmentManager {
         } else {
             buildingLevels.put(propertyId, level - 1);
         }
+        persist();
         return result(Outcome.BUILDING_SOLD, propertyId, level - 1, payment);
     }
 
@@ -153,6 +170,7 @@ public final class PropertyDevelopmentManager {
             return result(Outcome.PAYMENT_FAILED, propertyId, levelOrZero(propertyId), payment);
         }
         mortgages.put(propertyId, mortgageValue);
+        persist();
         return result(Outcome.MORTGAGED, propertyId, levelOrZero(propertyId), payment);
     }
 
@@ -173,6 +191,7 @@ public final class PropertyDevelopmentManager {
             return result(Outcome.PAYMENT_FAILED, propertyId, levelOrZero(propertyId), payment);
         }
         mortgages.remove(propertyId);
+        persist();
         return result(Outcome.UNMORTGAGED, propertyId, levelOrZero(propertyId), payment);
     }
 
@@ -206,6 +225,55 @@ public final class PropertyDevelopmentManager {
         PurchasableRegistry.getById(propertyId);
         buildingLevels.remove(propertyId);
         mortgages.remove(propertyId);
+        persist();
+    }
+
+    public synchronized List<DevelopmentSnapshot> snapshots() {
+        return PurchasableRegistry.getAll().stream()
+                .map(asset -> new DevelopmentSnapshot(asset.id(),
+                        buildingLevels.getOrDefault(asset.id(), 0),
+                        mortgages.getOrDefault(asset.id(), 0)))
+                .filter(state -> state.buildingLevel() > 0 || state.mortgageValue() > 0)
+                .toList();
+    }
+
+    /** Restores valid owned-asset state; malformed entries are ignored. */
+    public synchronized int restore(List<DevelopmentSnapshot> savedStates) {
+        Objects.requireNonNull(savedStates, "Development states cannot be null");
+        buildingLevels.clear();
+        mortgages.clear();
+        for (DevelopmentSnapshot state : savedStates) {
+            try {
+                PurchasableDefinition asset = PurchasableRegistry.getById(state.propertyId());
+                if (!ownershipManager.isOwned(state.propertyId())
+                        || state.buildingLevel() > 0 && !(asset instanceof PropertyDefinition)
+                        || state.mortgageValue() > 0
+                                && state.mortgageValue() != asset.purchasePrice() / 2) {
+                    continue;
+                }
+                if (state.buildingLevel() > 0) buildingLevels.put(asset.id(), state.buildingLevel());
+                if (state.mortgageValue() > 0) mortgages.put(asset.id(), state.mortgageValue());
+            } catch (RuntimeException ignored) {
+                // Ignore stale IDs and invalid entries so a damaged save cannot block startup.
+            }
+        }
+        boolean valid = houseCount() <= MAX_HOUSES && hotelCount() <= MAX_HOTELS
+                && PropertyRegistry.getAll().stream().collect(java.util.stream.Collectors.groupingBy(
+                        PropertyDefinition::group)).values().stream().allMatch(group -> {
+                    int min = group.stream().mapToInt(property -> level(property.id())).min().orElse(0);
+                    int max = group.stream().mapToInt(property -> level(property.id())).max().orElse(0);
+                    return max - min <= 1;
+                });
+        if (!valid) {
+            buildingLevels.clear();
+            mortgages.clear();
+            return 0;
+        }
+        return buildingLevels.size() + mortgages.size();
+    }
+
+    private void persist() {
+        if (savedData != null) savedData.setDevelopmentStates(snapshots());
     }
 
     /** Returns base rent, doubled for a complete unimproved color set. */
@@ -299,6 +367,23 @@ public final class PropertyDevelopmentManager {
             return outcome == Outcome.HOUSE_BUILT || outcome == Outcome.HOTEL_BUILT
                     || outcome == Outcome.BUILDING_SOLD || outcome == Outcome.MORTGAGED
                     || outcome == Outcome.UNMORTGAGED;
+        }
+    }
+
+    public record DevelopmentSnapshot(String propertyId, int buildingLevel, int mortgageValue) {
+        public static final Codec<DevelopmentSnapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(Codec.STRING.fieldOf("property_id")
+                                .forGetter(DevelopmentSnapshot::propertyId),
+                        Codec.INT.optionalFieldOf("building_level", 0)
+                                .forGetter(DevelopmentSnapshot::buildingLevel),
+                        Codec.INT.optionalFieldOf("mortgage_value", 0)
+                                .forGetter(DevelopmentSnapshot::mortgageValue))
+                        .apply(instance, DevelopmentSnapshot::new));
+        public DevelopmentSnapshot {
+            Objects.requireNonNull(propertyId, "Property ID cannot be null");
+            if (propertyId.isBlank() || buildingLevel < 0 || buildingLevel > 5 || mortgageValue < 0) {
+                throw new IllegalArgumentException("Invalid development snapshot");
+            }
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.mineopoly.data;
 
 import com.mineopoly.game.GameStatus;
+import com.mineopoly.game.GameSessionManager;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import com.mineopoly.ownership.PropertyOwnership;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.PlayerColor;
@@ -79,7 +81,15 @@ public final class MineopolySavedData extends SavedData {
                                     "game_status",
                                     GameStatus.WAITING
                             )
-                            .forGetter(data -> data.gameStatus)
+                            .forGetter(data -> data.gameStatus),
+
+                    Codec.list(GameSessionManager.SessionSnapshot.CODEC)
+                            .optionalFieldOf("game_sessions", List.of())
+                            .forGetter(data -> new ArrayList<>(data.gameSessions)),
+
+                    Codec.list(PropertyDevelopmentManager.DevelopmentSnapshot.CODEC)
+                            .optionalFieldOf("property_development", List.of())
+                            .forGetter(data -> new ArrayList<>(data.developmentStates))
 
             ).apply(instance, MineopolySavedData::new));
 
@@ -99,6 +109,10 @@ public final class MineopolySavedData extends SavedData {
 
     private GameStatus gameStatus = GameStatus.WAITING;
 
+    private List<GameSessionManager.SessionSnapshot> gameSessions = new ArrayList<>();
+
+    private List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates = new ArrayList<>();
+
     /**
      * Creates fresh saved data.
      */
@@ -111,7 +125,9 @@ public final class MineopolySavedData extends SavedData {
     private MineopolySavedData(
             List<MineopolyPlayer> players,
             List<PropertyOwnership> ownerships,
-            GameStatus gameStatus
+            GameStatus gameStatus,
+            List<GameSessionManager.SessionSnapshot> gameSessions,
+            List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates
     ) {
         for (MineopolyPlayer player : players) {
             this.players.put(player.playerId(), player);
@@ -125,6 +141,8 @@ public final class MineopolySavedData extends SavedData {
         }
 
         this.gameStatus = gameStatus;
+        this.gameSessions = new ArrayList<>(gameSessions);
+        this.developmentStates = new ArrayList<>(developmentStates);
     }
 
     /**
@@ -186,6 +204,26 @@ public final class MineopolySavedData extends SavedData {
 
     public void setGameStatus(GameStatus gameStatus) {
         this.gameStatus = gameStatus;
+        setDirty();
+    }
+
+    public List<GameSessionManager.SessionSnapshot> getGameSessions() {
+        return List.copyOf(gameSessions);
+    }
+
+    public void setGameSessions(List<GameSessionManager.SessionSnapshot> gameSessions) {
+        this.gameSessions = new ArrayList<>(gameSessions);
+        setDirty();
+    }
+
+    public List<PropertyDevelopmentManager.DevelopmentSnapshot> getDevelopmentStates() {
+        return List.copyOf(developmentStates);
+    }
+
+    public void setDevelopmentStates(
+            List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates
+    ) {
+        this.developmentStates = new ArrayList<>(developmentStates);
         setDirty();
     }
 }

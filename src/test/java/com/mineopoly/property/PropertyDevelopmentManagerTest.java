@@ -6,6 +6,7 @@ import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.player.PlayerPosition;
+import com.mojang.serialization.JsonOps;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,43 @@ class PropertyDevelopmentManagerTest {
         var result = development.buildHouse("plains_1", owner);
         assertEquals(PropertyDevelopmentManager.Outcome.INCOMPLETE_SET, result.outcome());
         assertEquals(0, development.getBuildingLevel("plains_1"));
+    }
+
+    @Test
+    void buildingsAndMortgagesSurviveSavedDataRoundTrip() {
+        MineopolySavedData saved = new MineopolySavedData();
+        players.getPlayers().forEach(saved::savePlayer);
+        EconomyManager persistentEconomy = new EconomyManager(players, saved);
+        OwnershipManager persistentOwnership = new OwnershipManager(players, saved);
+        persistentOwnership.purchaseProperty("plains_1", owner);
+        persistentOwnership.purchaseProperty("plains_2", owner);
+        persistentOwnership.purchaseProperty("transport_1", owner);
+        PropertyDevelopmentManager beforeRestart = new PropertyDevelopmentManager(
+                persistentOwnership, persistentEconomy, saved);
+        assertTrue(beforeRestart.buildHouse("plains_1", owner).successful());
+        assertTrue(beforeRestart.buildHouse("plains_2", owner).successful());
+        assertTrue(beforeRestart.mortgage("transport_1", owner).successful());
+
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        MineopolySavedData restoredData = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        OwnershipManager restoredOwnership = new OwnershipManager(players, restoredData);
+        restoredData.getOwnerships().forEach(restoredOwnership::restoreOwnership);
+        PropertyDevelopmentManager afterRestart = new PropertyDevelopmentManager(
+                restoredOwnership, new EconomyManager(players, restoredData), restoredData);
+
+        assertEquals(1, afterRestart.getBuildingLevel("plains_1"));
+        assertEquals(1, afterRestart.getBuildingLevel("plains_2"));
+        assertTrue(afterRestart.isMortgaged("transport_1"));
+        assertEquals(2, afterRestart.getHousesOnBoard());
+    }
+
+    @Test
+    void malformedDevelopmentEntriesAreSkippedDuringRestore() {
+        MineopolySavedData saved = new MineopolySavedData();
+        saved.setDevelopmentStates(java.util.List.of(
+                new PropertyDevelopmentManager.DevelopmentSnapshot("missing_asset", 1, 0)));
+        PropertyDevelopmentManager restored = new PropertyDevelopmentManager(ownership, economy, saved);
+        assertEquals(0, restored.getBuildingLevel("plains_1"));
     }
 
     @Test
