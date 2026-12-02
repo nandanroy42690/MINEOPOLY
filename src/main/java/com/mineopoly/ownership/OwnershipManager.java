@@ -155,7 +155,7 @@ public class OwnershipManager {
     /**
      * Transfers an owned property to another registered player.
      */
-    public PropertyOwnership transferProperty(
+    public synchronized PropertyOwnership transferProperty(
             String propertyId,
             UUID currentOwnerId,
             UUID newOwnerId
@@ -178,14 +178,14 @@ public class OwnershipManager {
             );
         }
 
-        propertyOwners.put(propertyId, newOwnerId);
-
         PropertyOwnership ownership =
                 new PropertyOwnership(propertyId, newOwnerId);
 
         if (savedData != null) {
             savedData.saveOwnership(ownership);
         }
+
+        propertyOwners.put(propertyId, newOwnerId);
 
         return ownership;
     }

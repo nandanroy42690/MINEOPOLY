@@ -186,6 +186,15 @@ public final class PropertyDevelopmentManager {
         return mortgages.getOrDefault(propertyId, 0);
     }
 
+    public synchronized boolean hasBuildingsInGroup(String propertyId) {
+        PurchasableDefinition asset = PurchasableRegistry.getById(propertyId);
+        if (!(asset instanceof PropertyDefinition property)) {
+            return false;
+        }
+        return PropertyRegistry.getByGroup(property.group()).stream()
+                .anyMatch(groupProperty -> level(groupProperty.id()) > 0);
+    }
+
     /** Returns base rent, doubled for a complete unimproved color set. */
     public synchronized int getRent(String propertyId) {
         PropertyDefinition property = PropertyRegistry.getById(propertyId);
