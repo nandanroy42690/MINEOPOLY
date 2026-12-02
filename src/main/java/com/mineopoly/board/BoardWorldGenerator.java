@@ -9,8 +9,8 @@ import java.util.Objects;
 /** Builds the board's 12 by 12 chunk footprint as colored block floors. */
 public final class BoardWorldGenerator {
     private static final int BLOCKS_PER_TILE = BoardConfig.CHUNK_SIZE_BLOCKS;
-    private static final int CENTER_MARKER_MIN = 7;
-    private static final int CENTER_MARKER_MAX = 8;
+    private static final int MARKER_MIN = 6;
+    private static final int MARKER_MAX = 10;
     private static final String BOARD_LOGO = "MINEOPOLY";
     private static final int LOGO_PIXEL_SCALE = 2;
     private static final int LOGO_CHARACTER_WIDTH = 6;
@@ -26,6 +26,51 @@ public final class BoardWorldGenerator {
             {"01110", "10001", "10001", "10001", "10001", "10001", "01110"}, // O
             {"10001", "10001", "10001", "10001", "10001", "10001", "11111"}, // L
             {"10001", "10001", "01010", "00100", "00100", "00100", "00100"}  // Y
+    };
+    private static final String[] PROPERTY_MARKER = {
+            "00100", "01110", "11111", "01110", "00100"
+    };
+    private static final String[] GO_MARKER = {
+            "01110", "10000", "10111", "10001", "01110"
+    };
+    private static final String[] JAIL_MARKER = {
+            "10101", "10101", "11111", "10101", "10101"
+    };
+    private static final String[] GO_TO_JAIL_MARKER = {
+            "00100", "00100", "10101", "01110", "00100"
+    };
+    private static final String[] FREE_PARKING_MARKER = {
+            "11110", "10001", "11110", "10000", "10000"
+    };
+    private static final String[] TAX_MARKER = {
+            "01111", "10100", "01110", "00101", "11110"
+    };
+    private static final String[] CHANCE_MARKER = {
+            "11110", "00001", "00110", "00100", "00100"
+    };
+    private static final String[] COMMUNITY_MARKER = {
+            "00100", "00100", "11111", "00100", "00100"
+    };
+    private static final String[] TRANSPORT_MARKER = {
+            "10101", "10101", "11111", "10101", "10101"
+    };
+    private static final String[] UTILITY_MARKER = {
+            "00001", "00010", "00100", "01000", "10000"
+    };
+    private static final String[] MOB_MARKER = {
+            "10001", "01010", "00100", "01010", "10001"
+    };
+    private static final String[] MINING_MARKER = {
+            "10001", "01010", "00100", "00100", "00100"
+    };
+    private static final String[] VILLAGE_MARKER = {
+            "00100", "01110", "11111", "10001", "10001"
+    };
+    private static final String[] NETHER_MARKER = {
+            "11111", "10001", "10001", "10001", "11111"
+    };
+    private static final String[] CUSTOM_MARKER = {
+            "00100", "01110", "11111", "01110", "00100"
     };
 
     private BoardWorldGenerator() { }
@@ -128,8 +173,10 @@ public final class BoardWorldGenerator {
         if (isTileEdge(localX, localZ)) {
             return Blocks.BLACK_CONCRETE;
         }
-        if (tile != null && isCenterMarker(localX, localZ)) {
-            return tileAccentBlock(tile);
+        if (tile != null && isMarkerArea(localX, localZ)) {
+            return isAccentPixel(tile, localZ - MARKER_MIN, localX - MARKER_MIN)
+                    ? tileAccentBlock(tile)
+                    : tileBaseBlock(tile);
         }
         return tile == null ? Blocks.POLISHED_ANDESITE : tileBaseBlock(tile);
     }
@@ -157,7 +204,7 @@ public final class BoardWorldGenerator {
             if (tile == null) {
                 return Blocks.POLISHED_ANDESITE;
             }
-            return isCenterMarker(localX, localZ)
+            return isLegacyCenterMarker(localX, localZ)
                     ? tileAccentBlock(tile)
                     : tileBaseBlock(tile);
         }
@@ -172,9 +219,41 @@ public final class BoardWorldGenerator {
                 || localZ == 0 || localZ == BLOCKS_PER_TILE - 1;
     }
 
-    private static boolean isCenterMarker(int localX, int localZ) {
-        return localX >= CENTER_MARKER_MIN && localX <= CENTER_MARKER_MAX
-                && localZ >= CENTER_MARKER_MIN && localZ <= CENTER_MARKER_MAX;
+    private static boolean isMarkerArea(int localX, int localZ) {
+        return localX >= MARKER_MIN && localX <= MARKER_MAX
+                && localZ >= MARKER_MIN && localZ <= MARKER_MAX;
+    }
+
+    private static boolean isLegacyCenterMarker(int localX, int localZ) {
+        return (localX == 7 || localX == 8)
+                && (localZ == 7 || localZ == 8);
+    }
+
+    private static boolean isAccentPixel(BoardTile tile, int row, int column) {
+        return markerPattern(tile)[row].charAt(column) == '1';
+    }
+
+    private static String[] markerPattern(BoardTile tile) {
+        if (tile.type() == BoardTileType.PROPERTY) {
+            return PROPERTY_MARKER;
+        }
+        return switch (tile.type()) {
+            case GO -> GO_MARKER;
+            case JAIL -> JAIL_MARKER;
+            case GO_TO_JAIL -> GO_TO_JAIL_MARKER;
+            case FREE_PARKING -> FREE_PARKING_MARKER;
+            case TAX -> TAX_MARKER;
+            case CHANCE -> CHANCE_MARKER;
+            case COMMUNITY -> COMMUNITY_MARKER;
+            case TRANSPORT -> TRANSPORT_MARKER;
+            case UTILITY -> UTILITY_MARKER;
+            case MOB_ENCOUNTER -> MOB_MARKER;
+            case MINING_BONUS -> MINING_MARKER;
+            case VILLAGE_TRADE -> VILLAGE_MARKER;
+            case NETHER_PORTAL -> NETHER_MARKER;
+            case CUSTOM -> CUSTOM_MARKER;
+            case PROPERTY -> throw new IllegalStateException("Property tile has no group");
+        };
     }
 
     private static boolean isLogoPixel(

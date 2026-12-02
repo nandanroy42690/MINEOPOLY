@@ -66,6 +66,23 @@ class BoardWorldGeneratorTest {
         assertEquals(Blocks.POLISHED_ANDESITE,
                 BoardWorldGenerator.legacyFloorBlock(
                         new BoardPosition(2, 5), board, 3, 10, 9));
+        assertEquals(Blocks.IRON_BLOCK,
+                BoardWorldGenerator.legacyFloorBlock(jail, board, 4, 7, 7));
+    }
+
+    @Test
+    void specialTilesHaveDistinctSolidBlockIcons() {
+        var jail = board.getTile(11).position();
+        var community = board.getTile(3).position();
+
+        assertEquals(Blocks.IRON_BLOCK,
+                BoardWorldGenerator.expectedFloorBlock(jail, board, 6, 6));
+        assertEquals(Blocks.GRAY_CONCRETE,
+                BoardWorldGenerator.expectedFloorBlock(jail, board, 7, 6));
+        assertEquals(Blocks.MOSSY_COBBLESTONE,
+                BoardWorldGenerator.expectedFloorBlock(community, board, 8, 6));
+        assertEquals(Blocks.GREEN_CONCRETE,
+                BoardWorldGenerator.expectedFloorBlock(community, board, 6, 6));
     }
 
     @Test
