@@ -42,7 +42,7 @@ public final class MineopolyWorldManager {
         }
 
         int boardY = com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL;
-        if (boardY < level.getMinY() || boardY >= level.getMaxY()) {
+        if (boardY < level.getMinY() || boardY + 3 >= level.getMaxY()) {
             throw new IllegalStateException("Configured board elevation is outside this world's build height");
         }
 

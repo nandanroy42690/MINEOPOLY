@@ -4,7 +4,7 @@ import com.mineopoly.board.BoardConfig;
 
 /** Fixed physical-generation settings for a MINEOPOLY board. */
 public final class MineopolyWorldConfig {
-    public static final int GENERATION_VERSION = 6;
+    public static final int GENERATION_VERSION = 7;
     public static final int BOARD_WIDTH_BLOCKS =
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
 

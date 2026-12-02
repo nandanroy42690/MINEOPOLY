@@ -60,7 +60,9 @@ public final class MineopolyGameCommands {
                                                                         : "Generated the 12x12 chunk board at y="
                                                                                 + com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL
                                                                                 + " (" + result.blocksPlaced()
-                                                                                + " floor blocks).";
+                                                                                + " floor blocks and "
+                                                                                + com.mineopoly.board.BoardConfig.PERIMETER_SIZE
+                                                                                + " tile signs).";
                                                                 source.sendSuccess(() -> Component.literal(message), true);
                                                                 return 1;
                                                             } catch (IllegalArgumentException | IllegalStateException exception) {

@@ -4,6 +4,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.network.chat.Component;
+import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.SpecialPropertyBoardMapping;
+import com.mineopoly.world.MineopolyWorldConfig;
+
+import java.util.List;
 import java.util.Objects;
 
 /** Builds the board's 12 by 12 chunk footprint as colored block floors. */
@@ -141,6 +150,7 @@ public final class BoardWorldGenerator {
                 }
             }
         }
+        validateSignPositions(level, board, originX, originZ, previousGenerationVersion);
     }
 
     /** Places the board after validateArea has confirmed the footprint is safe. */
@@ -168,7 +178,138 @@ public final class BoardWorldGenerator {
                 }
             }
         }
+        placeTileSigns(level, board, originX, originZ);
         return placed;
+    }
+
+    static BlockPos signPosition(int originX, int originZ, BoardTile tile) {
+        return new BlockPos(
+                originX + tile.position().x() * BLOCKS_PER_TILE + 8,
+                BoardConfig.BOARD_Y_LEVEL + 1,
+                originZ + tile.position().z() * BLOCKS_PER_TILE + 2
+        );
+    }
+
+    static List<String> signLines(
+            BoardTile tile,
+            PropertyBoardMapping propertyMapping,
+            SpecialPropertyBoardMapping specialPropertyMapping
+    ) {
+        if (tile.type() == BoardTileType.PROPERTY) {
+            var property = propertyMapping.getPropertyForTile(tile.index());
+            return List.of(
+                    property.displayName(),
+                    "Buy: $" + property.purchasePrice(),
+                    "Rent: $" + property.baseRent(),
+                    ""
+            );
+        }
+        if (tile.type() == BoardTileType.TRANSPORT
+                || tile.type() == BoardTileType.UTILITY) {
+            var property = specialPropertyMapping.getPropertyForTile(tile.index());
+            return List.of(
+                    property.displayName(),
+                    "Buy: $" + property.purchasePrice(),
+                    "Special property",
+                    ""
+            );
+        }
+        return switch (tile.type()) {
+            case GO -> List.of("GO", "Start here", "", "");
+            case JAIL -> List.of("JAIL", "Just visiting", "", "");
+            case GO_TO_JAIL -> List.of("GO TO JAIL", "", "", "");
+            case FREE_PARKING -> List.of("FREE PARKING", "", "", "");
+            case TAX -> List.of("TAX", "Pay the bank", "", "");
+            case CHANCE -> List.of("CHANCE", "Draw a card", "", "");
+            case COMMUNITY -> List.of("COMMUNITY", "Draw a card", "", "");
+            case MOB_ENCOUNTER -> List.of("MOB ENCOUNTER", "Special event", "", "");
+            case MINING_BONUS -> List.of("MINING BONUS", "Special event", "", "");
+            case VILLAGE_TRADE -> List.of("VILLAGE TRADE", "Special event", "", "");
+            case NETHER_PORTAL -> List.of("NETHER PORTAL", "Special event", "", "");
+            case CUSTOM -> List.of("SPECIAL SPACE", "", "", "");
+            case PROPERTY, TRANSPORT, UTILITY ->
+                    throw new IllegalStateException("Purchasable tile has no property mapping");
+        };
+    }
+
+    private static void validateSignPositions(
+            ServerLevel level,
+            BoardManager board,
+            int originX,
+            int originZ,
+            int previousGenerationVersion
+    ) {
+        PropertyBoardMapping propertyMapping = PropertyBoardMapping.create(board);
+        SpecialPropertyBoardMapping specialMapping = SpecialPropertyBoardMapping.create(board);
+        for (BoardTile tile : board.getTiles()) {
+            BlockPos signPos = signPosition(originX, originZ, tile);
+            var state = level.getBlockState(signPos);
+            if (state.isAir() && level.getBlockState(signPos.above()).isAir()) {
+                continue;
+            }
+            if (previousGenerationVersion > 0
+                    && isMineopolySign(level, signPos)) {
+                continue;
+            }
+            throw new IllegalStateException(
+                    "Board generation would overwrite a block at tile-sign position "
+                            + signPos
+            );
+        }
+    }
+
+    private static boolean isMineopolySign(ServerLevel level, BlockPos signPos) {
+        if (!level.getBlockState(signPos).is(Blocks.OAK_SIGN)
+                || !(level.getBlockEntity(signPos) instanceof SignBlockEntity sign)) {
+            return false;
+        }
+        String marker = sign.getBackText().getMessage(0, false).getString();
+        String version = sign.getBackText().getMessage(1, false).getString();
+        if (!marker.equals("MINEOPOLY BOARD") || !version.startsWith("GEN ")) {
+            return false;
+        }
+        try {
+            int generatedVersion = Integer.parseInt(version.substring(4));
+            return generatedVersion > 0
+                    && generatedVersion <= MineopolyWorldConfig.GENERATION_VERSION;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    private static void placeTileSigns(
+            ServerLevel level,
+            BoardManager board,
+            int originX,
+            int originZ
+    ) {
+        PropertyBoardMapping propertyMapping = PropertyBoardMapping.create(board);
+        SpecialPropertyBoardMapping specialMapping = SpecialPropertyBoardMapping.create(board);
+        for (BoardTile tile : board.getTiles()) {
+            BlockPos signPos = signPosition(originX, originZ, tile);
+            var signState = Blocks.OAK_SIGN.defaultBlockState()
+                    .setValue(StandingSignBlock.ROTATION, 0);
+            level.setBlock(signPos, signState, 3);
+            if (!(level.getBlockEntity(signPos) instanceof SignBlockEntity sign)) {
+                throw new IllegalStateException("Could not initialize board sign at " + signPos);
+            }
+
+            List<String> lines = signLines(tile, propertyMapping, specialMapping);
+            SignText front = sign.getFrontText();
+            SignText back = sign.getBackText();
+            for (int line = 0; line < lines.size(); line++) {
+                front = front.setMessage(line, Component.literal(lines.get(line)));
+                back = back.setMessage(line, Component.literal(lines.get(line)));
+            }
+            back = back.setMessage(0, Component.literal("MINEOPOLY BOARD"));
+            back = back.setMessage(1, Component.literal(
+                    "GEN " + MineopolyWorldConfig.GENERATION_VERSION
+            ));
+            sign.setText(front, true);
+            sign.setText(back, false);
+            sign.setChanged();
+            level.sendBlockUpdated(signPos, signState, signState, 3);
+        }
     }
 
     static Block expectedFloorBlock(

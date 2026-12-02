@@ -3,8 +3,12 @@ package com.mineopoly.board;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.SharedConstants;
+import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.SpecialPropertyBoardMapping;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -112,6 +116,41 @@ class BoardWorldGeneratorTest {
         assertEquals(Blocks.WHITE_CONCRETE,
                 BoardWorldGenerator.expectedFloorBlock(
                         new BoardPosition(2, 8), board, 4, 0));
+    }
+
+    @Test
+    void tileSignsUsePropertyAndSpecialPropertyDefinitions() {
+        var propertyMapping = PropertyBoardMapping.create(board);
+        var specialMapping = SpecialPropertyBoardMapping.create(board);
+
+        assertEquals(
+                List.of("Oakwood Homes", "Buy: $60", "Rent: $10", ""),
+                BoardWorldGenerator.signLines(
+                        board.getTile(1), propertyMapping, specialMapping
+                )
+        );
+        assertEquals(
+                List.of("Oakwood Minecart Station", "Buy: $200", "Special property", ""),
+                BoardWorldGenerator.signLines(
+                        board.getTile(8), propertyMapping, specialMapping
+                )
+        );
+        assertEquals(
+                List.of("CHANCE", "Draw a card", "", ""),
+                BoardWorldGenerator.signLines(
+                        board.getTile(9), propertyMapping, specialMapping
+                )
+        );
+    }
+
+    @Test
+    void signPositionStaysInsideItsTileAboveTheFloor() {
+        assertEquals(
+                new net.minecraft.core.BlockPos(
+                        168, BoardConfig.BOARD_Y_LEVEL + 1, 114
+                ),
+                BoardWorldGenerator.signPosition(160, 112, board.getTile(0))
+        );
     }
 
     @Test
