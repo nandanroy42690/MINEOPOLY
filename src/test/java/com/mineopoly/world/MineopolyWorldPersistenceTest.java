@@ -1,0 +1,38 @@
+package com.mineopoly.world;
+
+import com.mineopoly.data.MineopolySavedData;
+import com.mojang.serialization.JsonOps;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MineopolyWorldPersistenceTest {
+    @Test
+    void boardGenerationStateSurvivesCodecRoundTrip() {
+        var saved = new MineopolySavedData();
+        var state = new MineopolySavedData.BoardGeneration(
+                "minecraft:overworld", 160, -32,
+                MineopolyWorldConfig.GENERATION_VERSION, false
+        );
+        saved.setBoardGeneration(state);
+
+        var encoded = MineopolySavedData.CODEC
+                .encodeStart(JsonOps.INSTANCE, saved)
+                .getOrThrow();
+        var restored = MineopolySavedData.CODEC
+                .parse(JsonOps.INSTANCE, encoded)
+                .getOrThrow();
+
+        assertEquals(state, restored.getBoardGeneration().orElseThrow());
+    }
+
+    @Test
+    void olderSavedDataWithoutBoardStateStillLoads() {
+        var restored = MineopolySavedData.CODEC
+                .parse(JsonOps.INSTANCE, JsonOps.INSTANCE.emptyMap())
+                .getOrThrow();
+
+        assertTrue(restored.getBoardGeneration().isEmpty());
+    }
+}

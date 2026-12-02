@@ -3,14 +3,13 @@ package com.mineopoly.property;
 import com.mineopoly.board.BoardManager;
 import com.mineopoly.board.BoardTile;
 import com.mineopoly.board.BoardTileType;
-import com.mineopoly.board.PropertyGroup;
-
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class PropertyBoardMapping {
 
@@ -25,45 +24,56 @@ public final class PropertyBoardMapping {
     public static PropertyBoardMapping create(BoardManager boardManager) {
         Objects.requireNonNull(boardManager, "Board manager cannot be null");
 
-        Map<PropertyGroup, Integer> groupCounters =
-                new EnumMap<>(PropertyGroup.class);
-
         Map<Integer, PropertyDefinition> mapping = new HashMap<>();
+        Set<String> mappedPropertyIds = new HashSet<>();
 
         for (BoardTile tile : boardManager.getTiles()) {
             if (tile.type() != BoardTileType.PROPERTY) {
                 continue;
             }
 
-            PropertyGroup group = tile.propertyGroup();
-
-            if (group == null) {
+            if (tile.propertyGroup() == null) {
                 throw new IllegalStateException(
                         "Property tile " + tile.index() + " has no property group"
                 );
             }
-
-            List<PropertyDefinition> groupProperties =
-                    PropertyRegistry.getByGroup(group);
-
-            int propertyNumber = groupCounters.getOrDefault(group, 0);
-
-            if (propertyNumber >= groupProperties.size()) {
+            if (tile.propertyId() == null) {
                 throw new IllegalStateException(
-                        "More board tiles than property definitions for group: "
-                                + group
+                        "Property tile " + tile.index() + " has no property ID"
                 );
             }
-
-            mapping.put(tile.index(), groupProperties.get(propertyNumber));
-            groupCounters.put(group, propertyNumber + 1);
+            PropertyDefinition property;
+            try {
+                property = PropertyRegistry.getById(tile.propertyId());
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalStateException(
+                        "Property tile " + tile.index()
+                                + " references unknown property ID: " + tile.propertyId(),
+                        exception
+                );
+            }
+            if (property.group() != tile.propertyGroup()) {
+                throw new IllegalStateException(
+                        "Property tile " + tile.index() + " group does not match "
+                                + "property definition " + property.id()
+                );
+            }
+            if (!mappedPropertyIds.add(property.id())) {
+                throw new IllegalStateException(
+                        "Property definition is mapped more than once: " + property.id()
+                );
+            }
+            mapping.put(tile.index(), property);
         }
 
-        if (mapping.size() != PropertyRegistry.getAll().size()) {
+        Set<String> registeredPropertyIds = PropertyRegistry.getAll().stream()
+                .map(PropertyDefinition::id)
+                .collect(Collectors.toSet());
+        if (!mappedPropertyIds.equals(registeredPropertyIds)) {
             throw new IllegalStateException(
-                    "Board property tile count (" + mapping.size()
-                            + ") does not match property definition count ("
-                            + PropertyRegistry.getAll().size() + ")"
+                    "Board property IDs do not match the property registry. "
+                            + "Mapped: " + mappedPropertyIds
+                            + "; registered: " + registeredPropertyIds
             );
         }
 

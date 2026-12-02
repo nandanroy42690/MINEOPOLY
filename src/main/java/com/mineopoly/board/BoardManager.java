@@ -58,7 +58,8 @@ public class BoardManager {
                     i,
                     BoardPosition.fromPerimeterIndex(i),
                     definition.type(),
-                    definition.propertyGroup()
+                    definition.propertyGroup(),
+                    definition.propertyId()
             ));
         }
 

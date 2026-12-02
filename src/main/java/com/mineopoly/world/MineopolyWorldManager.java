@@ -1,0 +1,76 @@
+package com.mineopoly.world;
+
+import com.mineopoly.data.MineopolySavedData;
+import com.mineopoly.board.BoardWorldGenerator;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.AABB;
+
+import java.util.Objects;
+
+/** Coordinates validation, safe placement, and persistent generation status. */
+public final class MineopolyWorldManager {
+    private MineopolyWorldManager() { }
+
+    public record GenerationResult(int blocksPlaced, boolean alreadyGenerated) { }
+
+    public static GenerationResult generateBoard(
+            ServerLevel level,
+            MineopolySavedData savedData,
+            int originX,
+            int originZ
+    ) {
+        Objects.requireNonNull(level, "World cannot be null");
+        Objects.requireNonNull(savedData, "Saved data cannot be null");
+
+        MineopolyWorldBounds bounds = MineopolyWorldConfig.boundsAt(originX, originZ);
+        String dimension = level.dimension().toString();
+        var existing = savedData.getBoardGeneration();
+        if (existing.isPresent()) {
+            var state = existing.get();
+            if (!state.matches(dimension, originX, originZ,
+                    MineopolyWorldConfig.GENERATION_VERSION)) {
+                throw new IllegalStateException(
+                        "A MINEOPOLY board is already registered at "
+                                + state.dimension() + " (" + state.originX() + ", "
+                                + state.originZ() + ")."
+                );
+            }
+            if (state.complete()) {
+                return new GenerationResult(0, true);
+            }
+        }
+
+        int boardY = com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL;
+        if (boardY < level.getMinY() || boardY >= level.getMaxY()) {
+            throw new IllegalStateException("Configured board elevation is outside this world's build height");
+        }
+
+        AABB footprint = new AABB(
+                bounds.minX(), boardY, bounds.minZ(),
+                bounds.maxXExclusive(), boardY + 1.0, bounds.maxZExclusive()
+        );
+        if (!level.getWorldBorder().isWithinBounds(footprint)) {
+            throw new IllegalArgumentException("Board footprint extends outside the world border");
+        }
+
+        BoardWorldGenerator.validateArea(level, originX, originZ);
+
+        savedData.setBoardGeneration(new MineopolySavedData.BoardGeneration(
+                dimension,
+                originX,
+                originZ,
+                MineopolyWorldConfig.GENERATION_VERSION,
+                false
+        ));
+
+        int placed = BoardWorldGenerator.generateValidated(level, originX, originZ);
+        savedData.setBoardGeneration(new MineopolySavedData.BoardGeneration(
+                dimension,
+                originX,
+                originZ,
+                MineopolyWorldConfig.GENERATION_VERSION,
+                true
+        ));
+        return new GenerationResult(placed, false);
+    }
+}

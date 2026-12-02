@@ -87,6 +87,19 @@ class PropertyBoardMappingTest {
     }
 
     @Test
+    void defaultLayoutShouldDeclareStablePropertyIdsOnTiles() {
+        assertEquals("plains_1", boardManager.getTile(1).propertyId());
+        assertEquals("desert_3", boardManager.getTile(6).propertyId());
+        assertEquals("end_2", boardManager.getTile(38).propertyId());
+    }
+
+    @Test
+    void mappingShouldUseTilePropertyIdInsteadOfRegistryOrder() {
+        var tile = boardManager.getTile(1);
+        assertEquals(tile.propertyId(), mapping.getPropertyForTile(tile.index()).id());
+    }
+
+    @Test
     void lookupShouldRejectNonPropertyTile() {
         assertThrows(
                 IllegalArgumentException.class,

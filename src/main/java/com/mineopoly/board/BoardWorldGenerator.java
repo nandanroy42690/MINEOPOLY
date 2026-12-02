@@ -12,8 +12,40 @@ public final class BoardWorldGenerator {
 
     private BoardWorldGenerator() { }
 
-    /** Places the board floor at the configured Y level using block coordinates as its origin. */
-    public static int generate(ServerLevel level, int originX, int originZ) {
+    /** Checks the complete footprint before any block is changed. */
+    public static void validateArea(ServerLevel level, int originX, int originZ) {
+        Objects.requireNonNull(level, "World cannot be null");
+        BoardManager board = new BoardManager();
+        for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
+            for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
+                BoardPosition position = new BoardPosition(chunkX, chunkZ);
+                Block expected = position.isPerimeter()
+                        ? tileBlock(board.getTile(position.getPerimeterIndex()))
+                        : Blocks.POLISHED_ANDESITE;
+                int startX = position.toWorldBlockX(originX);
+                int startZ = position.toWorldBlockZ(originZ);
+                for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
+                    for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
+                        BlockPos blockPos = new BlockPos(
+                                startX + localX,
+                                BoardConfig.BOARD_Y_LEVEL,
+                                startZ + localZ
+                        );
+                        var current = level.getBlockState(blockPos);
+                        if (!current.isAir() && !current.is(expected)) {
+                            throw new IllegalStateException(
+                                    "Board generation would overwrite "
+                                            + current.getBlock() + " at " + blockPos
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Places the board after validateArea has confirmed the footprint is safe. */
+    public static int generateValidated(ServerLevel level, int originX, int originZ) {
         Objects.requireNonNull(level, "World cannot be null");
         BoardManager board = new BoardManager();
         int placed = 0;
@@ -27,8 +59,11 @@ public final class BoardWorldGenerator {
                 int startZ = position.toWorldBlockZ(originZ);
                 for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
                     for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
-                        level.setBlock(new BlockPos(startX + localX, BoardConfig.BOARD_Y_LEVEL,
-                                startZ + localZ), floor.defaultBlockState(), 3);
+                        level.setBlock(new BlockPos(
+                                startX + localX,
+                                BoardConfig.BOARD_Y_LEVEL,
+                                startZ + localZ
+                        ), floor.defaultBlockState(), 3);
                         placed++;
                     }
                 }

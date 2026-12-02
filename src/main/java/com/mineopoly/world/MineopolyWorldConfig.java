@@ -1,0 +1,32 @@
+package com.mineopoly.world;
+
+import com.mineopoly.board.BoardConfig;
+
+/** Fixed physical-generation settings for a MINEOPOLY board. */
+public final class MineopolyWorldConfig {
+    public static final int GENERATION_VERSION = 1;
+    public static final int BOARD_WIDTH_BLOCKS =
+            BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
+
+    private MineopolyWorldConfig() { }
+
+    public static MineopolyWorldBounds boundsAt(int originX, int originZ) {
+        if (Math.floorMod(originX, BoardConfig.CHUNK_SIZE_BLOCKS) != 0
+                || Math.floorMod(originZ, BoardConfig.CHUNK_SIZE_BLOCKS) != 0) {
+            throw new IllegalArgumentException(
+                    "Board origins must align to chunk boundaries (multiples of 16)"
+            );
+        }
+
+        try {
+            return new MineopolyWorldBounds(
+                    originX,
+                    originZ,
+                    Math.addExact(originX, BOARD_WIDTH_BLOCKS),
+                    Math.addExact(originZ, BOARD_WIDTH_BLOCKS)
+            );
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException("Board origin is outside valid world coordinates", exception);
+        }
+    }
+}

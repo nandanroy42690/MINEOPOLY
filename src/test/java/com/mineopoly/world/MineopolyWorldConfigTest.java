@@ -1,0 +1,32 @@
+package com.mineopoly.world;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MineopolyWorldConfigTest {
+    @Test
+    void boundsCoverExactlyTwelveChunks() {
+        var bounds = MineopolyWorldConfig.boundsAt(32, -16);
+
+        assertEquals(32, bounds.minX());
+        assertEquals(-16, bounds.minZ());
+        assertEquals(224, bounds.maxXExclusive());
+        assertEquals(176, bounds.maxZExclusive());
+        assertTrue(bounds.contains(223, 175));
+    }
+
+    @Test
+    void originMustBeChunkAligned() {
+        assertThrows(IllegalArgumentException.class,
+                () -> MineopolyWorldConfig.boundsAt(1, 16));
+    }
+
+    @Test
+    void boundsRejectIntegerOverflow() {
+        assertThrows(IllegalArgumentException.class,
+                () -> MineopolyWorldConfig.boundsAt(Integer.MAX_VALUE - 15, 0));
+    }
+}

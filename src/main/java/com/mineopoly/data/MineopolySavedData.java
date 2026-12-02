@@ -27,6 +27,35 @@ import java.util.UUID;
  */
 public final class MineopolySavedData extends SavedData {
 
+    public record BoardGeneration(
+            String dimension,
+            int originX,
+            int originZ,
+            int version,
+            boolean complete
+    ) {
+        public static final Codec<BoardGeneration> CODEC =
+                RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.STRING.fieldOf("dimension")
+                                .forGetter(BoardGeneration::dimension),
+                        Codec.INT.fieldOf("origin_x")
+                                .forGetter(BoardGeneration::originX),
+                        Codec.INT.fieldOf("origin_z")
+                                .forGetter(BoardGeneration::originZ),
+                        Codec.INT.fieldOf("version")
+                                .forGetter(BoardGeneration::version),
+                        Codec.BOOL.fieldOf("complete")
+                                .forGetter(BoardGeneration::complete)
+                ).apply(instance, BoardGeneration::new));
+
+        public boolean matches(String dimension, int originX, int originZ, int version) {
+            return this.dimension.equals(dimension)
+                    && this.originX == originX
+                    && this.originZ == originZ
+                    && this.version == version;
+        }
+    }
+
     private static final Codec<UUID> UUID_CODEC =
             Codec.STRING.xmap(UUID::fromString, UUID::toString);
 
@@ -89,7 +118,10 @@ public final class MineopolySavedData extends SavedData {
 
                     Codec.list(PropertyDevelopmentManager.DevelopmentSnapshot.CODEC)
                             .optionalFieldOf("property_development", List.of())
-                            .forGetter(data -> new ArrayList<>(data.developmentStates))
+                            .forGetter(data -> new ArrayList<>(data.developmentStates)),
+
+                    BoardGeneration.CODEC.optionalFieldOf("board_generation")
+                            .forGetter(data -> data.boardGeneration)
 
             ).apply(instance, MineopolySavedData::new));
 
@@ -113,6 +145,8 @@ public final class MineopolySavedData extends SavedData {
 
     private List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates = new ArrayList<>();
 
+    private Optional<BoardGeneration> boardGeneration = Optional.empty();
+
     /**
      * Creates fresh saved data.
      */
@@ -127,7 +161,8 @@ public final class MineopolySavedData extends SavedData {
             List<PropertyOwnership> ownerships,
             GameStatus gameStatus,
             List<GameSessionManager.SessionSnapshot> gameSessions,
-            List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates
+            List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates,
+            Optional<BoardGeneration> boardGeneration
     ) {
         for (MineopolyPlayer player : players) {
             this.players.put(player.playerId(), player);
@@ -143,6 +178,7 @@ public final class MineopolySavedData extends SavedData {
         this.gameStatus = gameStatus;
         this.gameSessions = new ArrayList<>(gameSessions);
         this.developmentStates = new ArrayList<>(developmentStates);
+        this.boardGeneration = boardGeneration;
     }
 
     /**
@@ -224,6 +260,15 @@ public final class MineopolySavedData extends SavedData {
             List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates
     ) {
         this.developmentStates = new ArrayList<>(developmentStates);
+        setDirty();
+    }
+
+    public Optional<BoardGeneration> getBoardGeneration() {
+        return boardGeneration;
+    }
+
+    public void setBoardGeneration(BoardGeneration boardGeneration) {
+        this.boardGeneration = Optional.of(boardGeneration);
         setDirty();
     }
 }

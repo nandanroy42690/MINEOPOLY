@@ -13,7 +13,8 @@ public final class BoardLayout {
 
     public record TileDefinition(
             BoardTileType type,
-            PropertyGroup propertyGroup
+            PropertyGroup propertyGroup,
+            String propertyId
     ) {
         public TileDefinition {
             if (type == null) {
@@ -31,6 +32,21 @@ public final class BoardLayout {
                         "Non-property tile cannot have a property group"
                 );
             }
+
+            if (type == BoardTileType.PROPERTY
+                    && propertyId != null && propertyId.isBlank()) {
+                throw new IllegalArgumentException("Property ID cannot be blank");
+            }
+
+            if (type != BoardTileType.PROPERTY && propertyId != null) {
+                throw new IllegalArgumentException(
+                        "Only property tiles can have a property ID"
+                );
+            }
+        }
+
+        public TileDefinition(BoardTileType type, PropertyGroup propertyGroup) {
+            this(type, propertyGroup, null);
         }
     }
 
@@ -38,18 +54,19 @@ public final class BoardLayout {
             List<TileDefinition> tiles,
             BoardTileType type
     ) {
-        tiles.add(new TileDefinition(type, null));
+        tiles.add(new TileDefinition(type, null, null));
     }
 
     private static void addProperty(
             List<TileDefinition> tiles,
             PropertyGroup group,
-            int count
+            String... propertyIds
     ) {
-        for (int i = 0; i < count; i++) {
+        for (String propertyId : propertyIds) {
             tiles.add(new TileDefinition(
                     BoardTileType.PROPERTY,
-                    group
+                    group,
+                    propertyId
             ));
         }
     }
@@ -63,9 +80,20 @@ public final class BoardLayout {
 
         // Northwest to northeast
         add(tiles, BoardTileType.GO);
-        addProperty(tiles, PropertyGroup.PLAINS_RESIDENTIAL, 2);
+        addProperty(
+                tiles,
+                PropertyGroup.PLAINS_RESIDENTIAL,
+                "plains_1",
+                "plains_2"
+        );
         add(tiles, BoardTileType.COMMUNITY);
-        addProperty(tiles, PropertyGroup.DESERT_MARKETPLACE, 3);
+        addProperty(
+                tiles,
+                PropertyGroup.DESERT_MARKETPLACE,
+                "desert_1",
+                "desert_2",
+                "desert_3"
+        );
         add(tiles, BoardTileType.TAX);
         add(tiles, BoardTileType.TRANSPORT);
         add(tiles, BoardTileType.CHANCE);
@@ -73,26 +101,61 @@ public final class BoardLayout {
         add(tiles, BoardTileType.JAIL);
 
         // Northeast to southeast
-        addProperty(tiles, PropertyGroup.SNOWFALL_HEIGHTS, 3);
+        addProperty(
+                tiles,
+                PropertyGroup.SNOWFALL_HEIGHTS,
+                "snow_1",
+                "snow_2",
+                "snow_3"
+        );
         add(tiles, BoardTileType.UTILITY);
-        addProperty(tiles, PropertyGroup.FOREST_QUARTER, 3);
+        addProperty(
+                tiles,
+                PropertyGroup.FOREST_QUARTER,
+                "forest_1",
+                "forest_2",
+                "forest_3"
+        );
         add(tiles, BoardTileType.TRANSPORT);
         add(tiles, BoardTileType.CHANCE);
         add(tiles, BoardTileType.COMMUNITY);
         add(tiles, BoardTileType.FREE_PARKING);
 
         // Southeast to southwest
-        addProperty(tiles, PropertyGroup.OCEANFRONT_DISTRICT, 3);
+        addProperty(
+                tiles,
+                PropertyGroup.OCEANFRONT_DISTRICT,
+                "ocean_1",
+                "ocean_2",
+                "ocean_3"
+        );
         add(tiles, BoardTileType.TAX);
-        addProperty(tiles, PropertyGroup.INDUSTRIAL_DISTRICT, 3);
+        addProperty(
+                tiles,
+                PropertyGroup.INDUSTRIAL_DISTRICT,
+                "industrial_1",
+                "industrial_2",
+                "industrial_3"
+        );
         add(tiles, BoardTileType.TRANSPORT);
         add(tiles, BoardTileType.MINING_BONUS);
         add(tiles, BoardTileType.CHANCE);
         add(tiles, BoardTileType.GO_TO_JAIL);
 
         // Southwest to northwest
-        addProperty(tiles, PropertyGroup.NETHERWORKS, 3);
-        addProperty(tiles, PropertyGroup.ENDGAME_HEIGHTS, 2);
+        addProperty(
+                tiles,
+                PropertyGroup.NETHERWORKS,
+                "nether_1",
+                "nether_2",
+                "nether_3"
+        );
+        addProperty(
+                tiles,
+                PropertyGroup.ENDGAME_HEIGHTS,
+                "end_1",
+                "end_2"
+        );
         add(tiles, BoardTileType.UTILITY);
         add(tiles, BoardTileType.TRANSPORT);
         add(tiles, BoardTileType.COMMUNITY);

@@ -9,7 +9,8 @@ public record BoardTile(
         int index,
         BoardPosition position,
         BoardTileType type,
-        PropertyGroup propertyGroup
+        PropertyGroup propertyGroup,
+        String propertyId
 ) {
 
     public BoardTile {
@@ -38,13 +39,33 @@ public record BoardTile(
                     "Only property tiles can have a property group"
             );
         }
+
+        if (type == BoardTileType.PROPERTY
+                && propertyId != null && propertyId.isBlank()) {
+            throw new IllegalArgumentException("Property ID cannot be blank");
+        }
+
+        if (type != BoardTileType.PROPERTY && propertyId != null) {
+            throw new IllegalArgumentException(
+                    "Only property tiles can have a property ID"
+            );
+        }
+    }
+
+    public BoardTile(
+            int index,
+            BoardPosition position,
+            BoardTileType type,
+            PropertyGroup propertyGroup
+    ) {
+        this(index, position, type, propertyGroup, null);
     }
 
     /**
      * Convenience constructor for non-property tiles.
      */
     public BoardTile(int index, BoardPosition position, BoardTileType type) {
-        this(index, position, type, null);
+        this(index, position, type, null, null);
     }
 
     public BoardDirection getTravelDirection() {

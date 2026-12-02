@@ -2,7 +2,7 @@ package com.mineopoly.command;
 
 import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.server.MineopolyServer;
-import com.mineopoly.board.BoardWorldGenerator;
+import com.mineopoly.world.MineopolyWorldManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -26,15 +26,24 @@ public final class MineopolyGameCommands {
                                                 .then(Commands.argument("originZ", IntegerArgumentType.integer())
                                                         .executes(context -> {
                                                             var source = context.getSource();
-                                                            int blocks = BoardWorldGenerator.generate(
-                                                                    source.getLevel(),
-                                                                    IntegerArgumentType.getInteger(context, "originX"),
-                                                                    IntegerArgumentType.getInteger(context, "originZ"));
-                                                            source.sendSuccess(() -> Component.literal(
-                                                                    "Generated the 12x12 chunk board at y="
-                                                                            + com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL
-                                                                            + " (" + blocks + " floor blocks)."), true);
-                                                            return 1;
+                                                            try {
+                                                                var result = MineopolyWorldManager.generateBoard(
+                                                                        source.getLevel(),
+                                                                        MineopolyServer.getSavedData(source.getServer()),
+                                                                        IntegerArgumentType.getInteger(context, "originX"),
+                                                                        IntegerArgumentType.getInteger(context, "originZ"));
+                                                                String message = result.alreadyGenerated()
+                                                                        ? "MINEOPOLY board is already generated here."
+                                                                        : "Generated the 12x12 chunk board at y="
+                                                                                + com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL
+                                                                                + " (" + result.blocksPlaced()
+                                                                                + " floor blocks).";
+                                                                source.sendSuccess(() -> Component.literal(message), true);
+                                                                return 1;
+                                                            } catch (IllegalArgumentException | IllegalStateException exception) {
+                                                                source.sendFailure(Component.literal(exception.getMessage()));
+                                                                return 0;
+                                                            }
                                                         })))))
                         .then(Commands.literal("game")
                                 .executes(context -> {
