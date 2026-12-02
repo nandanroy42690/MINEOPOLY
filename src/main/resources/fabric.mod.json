@@ -3,13 +3,10 @@
 	"id": "mineopoly",
 	"version": "${version}",
 	"name": "MINEOPOLY",
-	"description": "This is an example description! Tell everyone what your mod is about!",
-	"authors": [
-		"Me!"
-	],
+	"description": "A multiplayer Monopoly-inspired Minecraft game with a generated board, persistent economy, property management, and turn-based sessions.",
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/nandanroy42690/MINEOPOLY",
+		"sources": "https://github.com/nandanroy42690/MINEOPOLY"
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/mineopoly/icon.png",

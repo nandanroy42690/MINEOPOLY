@@ -1,9 +1,69 @@
 # MINEOPOLY
 
-## Setup
+MINEOPOLY is a multiplayer, Monopoly-inspired Minecraft Fabric mod. It provides a generated 44-space board, player accounts, a persistent economy, property ownership and development, and turn-based game sessions.
 
-For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
+## Requirements
+
+- Minecraft 1.21.11
+- Java 21 or newer
+- Fabric Loader 0.20.1 or newer
+- Fabric API 0.141.6+1.21.11
+
+Install the mod and Fabric API on both the client and server. For a development client, run `gradlew.bat runClient` from the project directory. To build the mod and run its tests, use:
+
+```powershell
+.\gradlew.bat test build
+```
+
+The remapped mod jar is created in `build/libs/`.
+
+## Generate and visit the board
+
+An in-game operator can generate the board in the current dimension:
+
+```text
+/mineopoly board generate <originX> <originZ>
+```
+
+The origin is a block coordinate and must be aligned to chunk boundaries (both values must be multiples of 16). The board covers 192×192 blocks and is generated at Y=80. Generation checks the world border and refuses to replace blocks outside the recognized board layout. Choose an open area before generating.
+
+Players can view board command help with `/mineopoly board`. Once generation is complete, use `/mineopoly board go` to travel to the GO tile. The board location and generation version are saved with the world.
+
+The board currently generates in the dimension where the operator runs the command. It has themed property floors, special-tile markers, a tile grid, and a block-built central logo. Detailed district buildings, signs, status displays, and a dedicated dimension are not implemented yet.
+
+## Start a game
+
+Players are registered when they join the Minecraft server. Create a game session and share its ID with the other players:
+
+```text
+/mineopoly game create
+/mineopoly game join <session-id>
+/mineopoly game start
+```
+
+The host can start or manage the session. Common commands include:
+
+| Command | Purpose |
+| --- | --- |
+| `/mineopoly game list` | List open sessions |
+| `/mineopoly game status` | Show your current session |
+| `/mineopoly game roll` | Roll and take your turn |
+| `/mineopoly game buy` | Buy the property offered after landing |
+| `/mineopoly game auction` | Auction the offered property |
+| `/mineopoly game bid <property> <amount>` | Bid in an auction |
+| `/mineopoly game buildhouse <property>` | Develop a property |
+| `/mineopoly game buildhotel <property>` | Upgrade a property |
+| `/mineopoly game mortgage <property>` | Mortgage a property |
+| `/mineopoly game offertrade <property> <buyer> <price>` | Offer a property trade |
+| `/mineopoly game settle` | Pay a pending debt |
+| `/mineopoly game leave` | Leave a session |
+
+Use `/mineopoly game` for the full in-game command summary. Game state and player/property data are persisted with the Minecraft world.
+
+## Verification status
+
+Run `gradlew.bat test build` to verify the code. Live-server generation and multiplayer play still need in-game verification. Do not use a valuable existing build as the board destination; generation is designed for a clear area.
 
 ## License
 
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+MINEOPOLY is distributed under [CC0 1.0 Universal](LICENSE).
