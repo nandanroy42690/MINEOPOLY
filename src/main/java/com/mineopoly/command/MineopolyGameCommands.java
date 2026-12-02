@@ -95,12 +95,19 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var turn = manager.playTurn(session.id(), playerId);
+                                        String debtMessage = manager.getPendingDebt(session.id())
+                                                .map(debt -> " | debt due: " + debt.amount()
+                                                        + " coins; sell buildings or mortgage assets, then /mineopoly game settle or bankrupt")
+                                                .orElse("");
                                         String message = "Dice: " + turn.diceRoll().firstDie()
                                                 + " + " + turn.diceRoll().secondDie()
                                                 + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
                                                 + " | landing: " + turn.landing().outcome()
                                                 + " | special property: " + turn.specialProperty().outcome()
-                                                + " | next: " + turn.nextPlayerId();
+                                                + " | next: " + turn.nextPlayerId()
+                                                + (turn.jailOutcome() == com.mineopoly.game.TurnManager.JailOutcome.NONE
+                                                        ? "" : " | jail: " + turn.jailOutcome())
+                                                + debtMessage;
                                         source.sendSuccess(() -> Component.literal(message)
                                                 .withStyle(ChatFormatting.GREEN), false);
                                         return 1;

@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.Function;
 
 /** Owns independent in-memory game sessions for a Minecraft server. */
 public final class GameSessionManager {
@@ -41,32 +42,40 @@ public final class GameSessionManager {
     private final BoardManager board;
     private final PropertyBoardMapping propertyMapping;
     private final Supplier<DiceManager> diceFactory;
+    private final Function<List<UUID>, TurnManager> turnFactory;
     private final Map<UUID, Session> sessions = new LinkedHashMap<>();
     private final Map<UUID, UUID> playerSessions = new LinkedHashMap<>();
 
     public GameSessionManager(MineopolyPlayerManager players) {
         this(players, new EconomyManager(players, new MineopolySavedData()),
-                new OwnershipManager(players), null, DiceManager::new);
+                new OwnershipManager(players), null, DiceManager::new, TurnManager::new);
     }
 
     public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
                               OwnershipManager ownership) {
-        this(players, economy, ownership, null, DiceManager::new);
+        this(players, economy, ownership, null, DiceManager::new, TurnManager::new);
     }
 
     public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
                               OwnershipManager ownership, Supplier<DiceManager> diceFactory) {
-        this(players, economy, ownership, null, diceFactory);
+        this(players, economy, ownership, null, diceFactory, TurnManager::new);
     }
 
     public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
                               OwnershipManager ownership, MineopolySavedData savedData) {
-        this(players, economy, ownership, savedData, DiceManager::new);
+        this(players, economy, ownership, savedData, DiceManager::new, TurnManager::new);
     }
 
     public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
                               OwnershipManager ownership, MineopolySavedData savedData,
                               Supplier<DiceManager> diceFactory) {
+        this(players, economy, ownership, savedData, diceFactory, TurnManager::new);
+    }
+
+    public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
+                              OwnershipManager ownership, MineopolySavedData savedData,
+                              Supplier<DiceManager> diceFactory,
+                              Function<List<UUID>, TurnManager> turnFactory) {
         this.players = Objects.requireNonNull(players, "Player manager cannot be null");
         this.savedData = savedData;
         this.economy = Objects.requireNonNull(economy, "Economy manager cannot be null");
@@ -77,6 +86,7 @@ public final class GameSessionManager {
         this.board = new BoardManager();
         this.propertyMapping = PropertyBoardMapping.create(board);
         this.diceFactory = Objects.requireNonNull(diceFactory, "Dice factory cannot be null");
+        this.turnFactory = Objects.requireNonNull(turnFactory, "Turn factory cannot be null");
     }
 
     public synchronized SessionView create(UUID hostId) {
@@ -114,7 +124,8 @@ public final class GameSessionManager {
         if (session.status != GameStatus.READY) {
             throw new IllegalStateException("At least two players are required to start.");
         }
-        session.turns = new TurnManager(session.players);
+        session.turns = Objects.requireNonNull(turnFactory.apply(List.copyOf(session.players)),
+                "Turn factory returned null");
         session.dice = Objects.requireNonNull(diceFactory.get(), "Dice factory returned null");
         session.players.forEach(id -> session.positions.put(id, new PlayerPosition(id)));
         session.status = GameStatus.IN_PROGRESS;
@@ -320,6 +331,9 @@ public final class GameSessionManager {
                 : economy.transfer(debtorId, debt.creditorId(), debt.amount());
         if (payment.successful()) {
             session.pendingDebt = null;
+            if (debt.purpose() == DebtPurpose.JAIL_BAIL) {
+                session.turns.releaseFromJail(debtorId);
+            }
             persist();
         }
         return payment;
@@ -369,6 +383,13 @@ public final class GameSessionManager {
     }
 
     private PendingDebt findPendingDebt(TurnManager.TurnResult turn) {
+        if (turn.jailOutcome() == TurnManager.JailOutcome.BAIL_DUE
+                && turn.jailBailTransaction().filter(transaction -> !transaction.successful())
+                .filter(transaction -> economy.getBalance(turn.playerId())
+                        .map(balance -> balance < transaction.amount()).orElse(false)).isPresent()) {
+            return new PendingDebt(turn.playerId(), null,
+                    turn.jailBailTransaction().orElseThrow().amount(), DebtPurpose.JAIL_BAIL);
+        }
         if (turn.landing().transaction() != null
                 && failedForInsufficientFunds(turn.landing().transaction(), turn.playerId())) {
             return new PendingDebt(turn.playerId(), turn.landing().ownerId(),
@@ -778,22 +799,31 @@ public final class GameSessionManager {
         }
     }
 
-    public record PendingDebt(UUID debtorId, UUID creditorId, int amount) {
+    public record PendingDebt(UUID debtorId, UUID creditorId, int amount, DebtPurpose purpose) {
+        public PendingDebt(UUID debtorId, UUID creditorId, int amount) {
+            this(debtorId, creditorId, amount, DebtPurpose.STANDARD);
+        }
         public static final Codec<PendingDebt> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.fieldOf("debtor_id").forGetter(PendingDebt::debtorId),
                         UUID_CODEC.optionalFieldOf("creditor_id")
                                 .forGetter(debt -> Optional.ofNullable(debt.creditorId())),
-                        Codec.INT.fieldOf("amount").forGetter(PendingDebt::amount))
-                        .apply(instance, (debtor, creditor, amount) ->
-                                new PendingDebt(debtor, creditor.orElse(null), amount)));
+                        Codec.INT.fieldOf("amount").forGetter(PendingDebt::amount),
+                        Codec.STRING.xmap(DebtPurpose::valueOf, DebtPurpose::name)
+                                .optionalFieldOf("purpose", DebtPurpose.STANDARD)
+                                .forGetter(PendingDebt::purpose))
+                        .apply(instance, (debtor, creditor, amount, purpose) ->
+                                new PendingDebt(debtor, creditor.orElse(null), amount, purpose)));
         public PendingDebt {
             Objects.requireNonNull(debtorId, "Debtor ID cannot be null");
             if (creditorId != null && creditorId.equals(debtorId)) {
                 throw new IllegalArgumentException("Debtor cannot be their own creditor");
             }
             if (amount <= 0) throw new IllegalArgumentException("Debt must be positive");
+            Objects.requireNonNull(purpose, "Debt purpose cannot be null");
         }
     }
+
+    public enum DebtPurpose { STANDARD, JAIL_BAIL }
 
     public record PendingPropertyOffer(UUID playerId, String propertyId) {
         public static final Codec<PendingPropertyOffer> CODEC = RecordCodecBuilder.create(instance ->

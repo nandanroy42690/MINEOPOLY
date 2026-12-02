@@ -18,6 +18,111 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TurnFlowTest {
     @Test
+    void jailedPlayerGetsThreeDoubleAttemptsThenMustPayBailAfterThirdFailure() {
+        UUID active = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        TurnManager turns = new TurnManager(List.of(active));
+        PlayerPosition position = new PlayerPosition(active);
+        AtomicInteger dieIndex = new AtomicInteger();
+        int[] diceValues = {1, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 2};
+        DiceManager dice = new DiceManager(() -> diceValues[dieIndex.getAndIncrement()]);
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+
+        turns.playTurn(position, dice, new MovementManager(), economy, 200, 100,
+                board, mapping, ownership);
+        turns.playTurn(position, dice, new MovementManager(), economy, 200, 100,
+                board, mapping, ownership);
+        var sentToJail = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, 100, board, mapping, ownership);
+        assertEquals(TurnManager.JailOutcome.SENT_TO_JAIL, sentToJail.jailOutcome());
+        assertTrue(turns.isInJail(active));
+
+        players.updateBalance(active, 0);
+        var firstAttempt = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, 100, board, mapping, ownership);
+        var secondAttempt = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, 100, board, mapping, ownership);
+        var thirdAttempt = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, 100, board, mapping, ownership);
+
+        assertEquals(TurnManager.JailOutcome.STAYED, firstAttempt.jailOutcome());
+        assertEquals(TurnManager.JailOutcome.STAYED, secondAttempt.jailOutcome());
+        assertEquals(TurnManager.JailOutcome.BAIL_DUE, thirdAttempt.jailOutcome());
+        assertFalse(thirdAttempt.jailBailTransaction().orElseThrow().successful());
+        assertEquals(3, turns.getJailAttempts(active));
+        assertThrows(IllegalStateException.class, () -> turns.playTurn(position, dice,
+                new MovementManager(), economy, 200, 100, board, mapping, ownership));
+        assertEquals(3, TurnManager.restore(turns.snapshot()).getJailAttempts(active));
+    }
+
+    @Test
+    void jailedPlayerCanRollDoublesToReleaseWithoutReceivingExtraTurn() {
+        UUID active = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        EconomyManager economy = new EconomyManager(players, new MineopolySavedData());
+        OwnershipManager ownership = new OwnershipManager(players);
+        BoardManager board = new BoardManager();
+        TurnManager turns = new TurnManager(List.of(active));
+        PlayerPosition position = new PlayerPosition(active);
+        AtomicInteger dieIndex = new AtomicInteger();
+        int[] diceValues = {1, 1, 1, 1, 1, 1, 2, 2};
+        DiceManager dice = new DiceManager(() -> diceValues[dieIndex.getAndIncrement()]);
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            turns.playTurn(position, dice, new MovementManager(), economy, 200, 100,
+                    board, mapping, ownership);
+        }
+
+        var result = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, 100, board, mapping, ownership);
+
+        assertEquals(TurnManager.JailOutcome.RELEASED_BY_DOUBLES, result.jailOutcome());
+        assertFalse(result.extraTurnGranted());
+        assertFalse(turns.isInJail(active));
+        assertTrue(result.movement().isPresent());
+    }
+
+    @Test
+    void thirdFailedJailRollPaysBailAndMovesWhenPlayerCanAffordIt() {
+        UUID active = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        EconomyManager economy = new EconomyManager(players, new MineopolySavedData());
+        OwnershipManager ownership = new OwnershipManager(players);
+        BoardManager board = new BoardManager();
+        TurnManager turns = new TurnManager(List.of(active));
+        PlayerPosition position = new PlayerPosition(active);
+        AtomicInteger dieIndex = new AtomicInteger();
+        int[] diceValues = {1, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 2};
+        DiceManager dice = new DiceManager(() -> diceValues[dieIndex.getAndIncrement()]);
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            turns.playTurn(position, dice, new MovementManager(), economy, 200, 100,
+                    board, mapping, ownership);
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            turns.playTurn(position, dice, new MovementManager(), economy, 200, 100,
+                    board, mapping, ownership);
+        }
+
+        var thirdAttempt = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, 100, board, mapping, ownership);
+
+        assertEquals(TurnManager.JailOutcome.RELEASED_BY_BAIL, thirdAttempt.jailOutcome());
+        assertTrue(thirdAttempt.jailBailTransaction().orElseThrow().successful());
+        assertFalse(turns.isInJail(active));
+        assertFalse(thirdAttempt.extraTurnGranted());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - TurnManager.JAIL_BAIL,
+                economy.getBalance(active).orElseThrow());
+    }
+
+    @Test
     void fullTurnRollsMovesResolvesRentAndAdvancesOnce() {
         UUID visitor = UUID.randomUUID();
         UUID owner = UUID.randomUUID();

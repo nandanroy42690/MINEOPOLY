@@ -341,4 +341,56 @@ class GameSessionManagerTest {
         assertEquals(guest, finished.winnerId());
         assertTrue(finished.playerPositions().containsKey(guest));
     }
+
+    @Test
+    void thirdFailedJailAttemptCreatesPersistedBailDebtAndSettlementReleasesPlayer() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        int[] values = {1, 1, 1, 1, 1, 1, 1, 2, 1, 2, 2, 6, 1, 2, 5, 6, 1, 2};
+        var cards = new ChanceCommunityManager(List.of(
+                new ChanceCommunityManager.Card("Grant", ChanceCommunityManager.Effect.COLLECT, 1)),
+                List.of(new ChanceCommunityManager.Card("Grant", ChanceCommunityManager.Effect.COLLECT, 1)));
+        var specialTiles = new SpecialTileManager(cards);
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> values[die.getAndIncrement()]),
+                ids -> new TurnManager(ids, specialTiles));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+
+        manager.playTurn(lobby.id(), host);
+        manager.buyPendingProperty(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        manager.buyPendingProperty(lobby.id(), host);
+        var sentToJail = manager.playTurn(lobby.id(), host);
+        assertEquals(TurnManager.JailOutcome.SENT_TO_JAIL, sentToJail.jailOutcome());
+        players.updateBalance(host, 0);
+        saved.savePlayer(players.getPlayer(host).orElseThrow());
+
+        manager.playTurn(lobby.id(), guest);
+        manager.playTurn(lobby.id(), host);
+        manager.playTurn(lobby.id(), guest);
+        manager.playTurn(lobby.id(), host);
+        manager.playTurn(lobby.id(), guest);
+        var bailTurn = manager.playTurn(lobby.id(), host);
+
+        assertEquals(TurnManager.JailOutcome.BAIL_DUE, bailTurn.jailOutcome());
+        var debt = manager.getPendingDebt(lobby.id()).orElseThrow();
+        assertEquals(GameSessionManager.DebtPurpose.JAIL_BAIL, debt.purpose());
+        assertEquals(TurnManager.JAIL_BAIL, debt.amount());
+        assertEquals(debt, saved.getGameSessions().get(0).pendingDebt().orElseThrow());
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        var decoded = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        assertEquals(3, decoded.getGameSessions().get(0).turnState().orElseThrow()
+                .jailedPlayers().stream().filter(state -> state.playerId().equals(host))
+                .findFirst().orElseThrow().failedAttempts());
+        assertThrows(IllegalStateException.class, () -> manager.playTurn(lobby.id(), guest));
+
+        assertTrue(economy.deposit(host, debt.amount()).successful());
+        assertTrue(manager.settleDebt(lobby.id(), host).successful());
+        var restoredTurns = saved.getGameSessions().get(0).turnState().orElseThrow();
+        assertFalse(restoredTurns.jailedPlayers().stream().anyMatch(state -> state.playerId().equals(host)));
+    }
 }

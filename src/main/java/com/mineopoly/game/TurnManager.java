@@ -17,15 +17,20 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /** Maintains turn order and exposes dice and movement operations for the active player. */
 public final class TurnManager {
+    /** Bail charged after the player's third unsuccessful doubles attempt. */
+    public static final int JAIL_BAIL = 50;
     private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
 
     private final List<UUID> playerOrder;
     private final Set<UUID> eliminatedPlayers = new HashSet<>();
+    private final Map<UUID, Integer> jailAttempts = new HashMap<>();
     private final SpecialTileManager specialTileManager;
     private final SpecialPropertyLandingManager specialPropertyLandingManager =
             new SpecialPropertyLandingManager();
@@ -81,6 +86,14 @@ public final class TurnManager {
         return eliminatedPlayers.contains(playerId);
     }
 
+    public boolean isInJail(UUID playerId) { return jailAttempts.containsKey(playerId); }
+
+    public int getJailAttempts(UUID playerId) { return jailAttempts.getOrDefault(playerId, 0); }
+
+    public void releaseFromJail(UUID playerId) { jailAttempts.remove(playerId); }
+
+    private void putInJail(UUID playerId) { jailAttempts.put(playerId, 0); }
+
     /** Removes a player and selects the next active player if needed. */
     public Optional<UUID> eliminatePlayer(UUID playerId) {
         Objects.requireNonNull(playerId, "Player ID cannot be null");
@@ -88,6 +101,7 @@ public final class TurnManager {
         if (eliminatedIndex < 0 || !eliminatedPlayers.add(playerId)) {
             return Optional.empty();
         }
+        jailAttempts.remove(playerId);
         if (eliminatedPlayers.size() == playerOrder.size()) {
             return Optional.empty();
         }
@@ -114,7 +128,8 @@ public final class TurnManager {
 
     public Snapshot snapshot() {
         return new Snapshot(playerOrder, getCurrentPlayerId(), consecutiveDoubles,
-                eliminatedPlayers.stream().toList());
+                eliminatedPlayers.stream().toList(), jailAttempts.entrySet().stream()
+                        .map(entry -> new JailedPlayerSnapshot(entry.getKey(), entry.getValue())).toList());
     }
 
     public static TurnManager restore(Snapshot snapshot) {
@@ -133,11 +148,19 @@ public final class TurnManager {
         }
         turns.currentPlayerIndex = turns.playerOrder.indexOf(snapshot.currentPlayerId());
         turns.consecutiveDoubles = snapshot.consecutiveDoubles();
+        for (JailedPlayerSnapshot jailed : snapshot.jailedPlayers()) {
+            if (!turns.playerOrder.contains(jailed.playerId())
+                    || turns.eliminatedPlayers.contains(jailed.playerId())
+                    || turns.jailAttempts.put(jailed.playerId(), jailed.failedAttempts()) != null) {
+                throw new IllegalArgumentException("Invalid jailed-player state");
+            }
+        }
         return turns;
     }
 
     public record Snapshot(List<UUID> playerOrder, UUID currentPlayerId,
-                           int consecutiveDoubles, List<UUID> eliminatedPlayers) {
+                           int consecutiveDoubles, List<UUID> eliminatedPlayers,
+                           List<JailedPlayerSnapshot> jailedPlayers) {
         public static final Codec<Snapshot> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.listOf().fieldOf("player_order")
                                 .forGetter(Snapshot::playerOrder),
@@ -145,13 +168,29 @@ public final class TurnManager {
                         Codec.INT.optionalFieldOf("consecutive_doubles", 0)
                                 .forGetter(Snapshot::consecutiveDoubles),
                         UUID_CODEC.listOf().optionalFieldOf("eliminated_players", List.of())
-                                .forGetter(Snapshot::eliminatedPlayers))
+                                .forGetter(Snapshot::eliminatedPlayers),
+                        JailedPlayerSnapshot.CODEC.listOf().optionalFieldOf("jailed_players", List.of())
+                                .forGetter(Snapshot::jailedPlayers))
                         .apply(instance, Snapshot::new));
         public Snapshot {
             playerOrder = List.copyOf(playerOrder);
             eliminatedPlayers = List.copyOf(eliminatedPlayers);
+            jailedPlayers = List.copyOf(jailedPlayers);
             if (playerOrder.isEmpty() || consecutiveDoubles < 0 || consecutiveDoubles > 2) {
                 throw new IllegalArgumentException("Invalid turn snapshot");
+            }
+        }
+    }
+
+    public record JailedPlayerSnapshot(UUID playerId, int failedAttempts) {
+        public static final Codec<JailedPlayerSnapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(UUID_CODEC.fieldOf("player_id").forGetter(JailedPlayerSnapshot::playerId),
+                        Codec.INT.fieldOf("failed_attempts").forGetter(JailedPlayerSnapshot::failedAttempts))
+                        .apply(instance, JailedPlayerSnapshot::new));
+        public JailedPlayerSnapshot {
+            Objects.requireNonNull(playerId, "Player ID cannot be null");
+            if (failedAttempts < 0 || failedAttempts > 3) {
+                throw new IllegalArgumentException("Jail attempts must be between zero and three");
             }
         }
     }
@@ -290,9 +329,55 @@ public final class TurnManager {
         int jailTileIndex = findJailTileIndex(boardManager);
         SpecialPropertyBoardMapping specialPropertyMapping =
                 SpecialPropertyBoardMapping.create(boardManager);
+        boolean wasJailed = isInJail(activePlayerId);
+        int failedJailAttempts = getJailAttempts(activePlayerId);
+        if (wasJailed && failedJailAttempts >= 3) {
+            throw new IllegalStateException("Pay bail before taking another turn.");
+        }
         DiceManager.DiceRoll diceRoll = roll(diceManager);
+        JailOutcome jailOutcome = JailOutcome.NONE;
+        Optional<com.mineopoly.economy.TransactionResult> bailTransaction = Optional.empty();
+        if (wasJailed && !diceRoll.isDoubles()) {
+            if (failedJailAttempts < 2) {
+                jailAttempts.put(activePlayerId, failedJailAttempts + 1);
+                consecutiveDoubles = 0;
+                PropertyLandingManager.LandingResult jailLanding = resolveCurrentPlayerLanding(
+                        position, boardManager, propertyMapping, ownershipManager, economyManager,
+                        developmentManager);
+                SpecialPropertyLandingManager.Result jailSpecial = specialPropertyLandingManager.resolve(
+                        position, diceRoll.total(), boardManager, specialPropertyMapping,
+                        ownershipManager, economyManager, developmentManager);
+                UUID nextPlayerId = advanceTurn();
+                return new TurnResult(activePlayerId, diceRoll, Optional.empty(), jailLanding,
+                        jailSpecial, true, false, consecutiveDoubles, Optional.empty(), nextPlayerId,
+                        JailOutcome.STAYED, Optional.empty());
+            }
+            jailAttempts.put(activePlayerId, 3);
+            var bail = economyManager.withdraw(activePlayerId, JAIL_BAIL);
+            bailTransaction = Optional.of(bail);
+            if (!bail.successful()) {
+                consecutiveDoubles = 0;
+                PropertyLandingManager.LandingResult jailLanding = resolveCurrentPlayerLanding(
+                        position, boardManager, propertyMapping, ownershipManager, economyManager,
+                        developmentManager);
+                SpecialPropertyLandingManager.Result jailSpecial = specialPropertyLandingManager.resolve(
+                        position, diceRoll.total(), boardManager, specialPropertyMapping,
+                        ownershipManager, economyManager, developmentManager);
+                UUID nextPlayerId = advanceTurn();
+                return new TurnResult(activePlayerId, diceRoll, Optional.empty(), jailLanding,
+                        jailSpecial, true, false, consecutiveDoubles, Optional.empty(), nextPlayerId,
+                        JailOutcome.BAIL_DUE, bailTransaction);
+            }
+            releaseFromJail(activePlayerId);
+            jailOutcome = JailOutcome.RELEASED_BY_BAIL;
+        } else if (wasJailed) {
+            releaseFromJail(activePlayerId);
+            jailOutcome = JailOutcome.RELEASED_BY_DOUBLES;
+            consecutiveDoubles = 0;
+        }
         if (diceRoll.isDoubles() && consecutiveDoubles == 2) {
             position.setPositionIndex(jailTileIndex);
+            putInJail(activePlayerId);
             consecutiveDoubles = 0;
             PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
                     position, boardManager, propertyMapping, ownershipManager, economyManager,
@@ -303,11 +388,11 @@ public final class TurnManager {
                             developmentManager);
             UUID nextPlayerId = advanceTurn();
             return new TurnResult(activePlayerId, diceRoll, Optional.empty(), landing,
-                    specialProperty,
-                    true, false, consecutiveDoubles, Optional.empty(), nextPlayerId);
+                    specialProperty, true, false, consecutiveDoubles, Optional.empty(), nextPlayerId,
+                    JailOutcome.SENT_TO_JAIL, Optional.empty());
         }
 
-        consecutiveDoubles = diceRoll.isDoubles() ? consecutiveDoubles + 1 : 0;
+        consecutiveDoubles = wasJailed ? 0 : diceRoll.isDoubles() ? consecutiveDoubles + 1 : 0;
         TurnMovementResult movement = moveCurrentPlayer(position, diceRoll.total(),
                 movementManager, economyManager, goSalary);
         PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
@@ -328,13 +413,15 @@ public final class TurnManager {
                     developmentManager);
         }
         if (specialTile.sentToJail()) {
+            putInJail(activePlayerId);
             consecutiveDoubles = 0;
         }
-        boolean extraTurnGranted = diceRoll.isDoubles() && !specialTile.sentToJail();
+        boolean extraTurnGranted = diceRoll.isDoubles() && !specialTile.sentToJail() && !wasJailed;
+        if (specialTile.sentToJail()) jailOutcome = JailOutcome.SENT_TO_JAIL;
         UUID nextPlayerId = extraTurnGranted ? activePlayerId : advanceTurn();
         return new TurnResult(activePlayerId, diceRoll, Optional.of(movement), landing,
                 specialProperty, specialTile.sentToJail(), extraTurnGranted, consecutiveDoubles,
-                Optional.of(specialTile), nextPlayerId);
+                Optional.of(specialTile), nextPlayerId, jailOutcome, bailTransaction);
     }
 
     private static int findJailTileIndex(BoardManager boardManager) {
@@ -343,6 +430,10 @@ public final class TurnManager {
                 .mapToInt(tile -> tile.index())
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Board has no Jail tile"));
+    }
+
+    public enum JailOutcome {
+        NONE, SENT_TO_JAIL, STAYED, RELEASED_BY_DOUBLES, RELEASED_BY_BAIL, BAIL_DUE
     }
 
     /** Summary of a full turn and the player scheduled next. */
@@ -356,7 +447,9 @@ public final class TurnManager {
             boolean extraTurnGranted,
             int consecutiveDoubles,
             Optional<SpecialTileManager.SpecialTileResult> specialTile,
-            UUID nextPlayerId
+            UUID nextPlayerId,
+            JailOutcome jailOutcome,
+            Optional<com.mineopoly.economy.TransactionResult> jailBailTransaction
     ) {
         public TurnResult {
             Objects.requireNonNull(playerId, "Turn player cannot be null");
@@ -366,6 +459,8 @@ public final class TurnManager {
             Objects.requireNonNull(specialProperty, "Special property result cannot be null");
             Objects.requireNonNull(specialTile, "Special tile result cannot be null");
             Objects.requireNonNull(nextPlayerId, "Next player cannot be null");
+            Objects.requireNonNull(jailOutcome, "Jail outcome cannot be null");
+            Objects.requireNonNull(jailBailTransaction, "Jail bail transaction cannot be null");
             if (consecutiveDoubles < 0 || consecutiveDoubles > 2) {
                 throw new IllegalArgumentException("Consecutive doubles must be between 0 and 2");
             }
@@ -377,8 +472,18 @@ public final class TurnManager {
                     != (sentToJail && movement.isPresent())) {
                 throw new IllegalArgumentException("Jail result does not match the special tile action");
             }
-            if (extraTurnGranted != diceRoll.isDoubles() && !sentToJail) {
+            if (extraTurnGranted != diceRoll.isDoubles() && !sentToJail
+                    && jailOutcome != JailOutcome.RELEASED_BY_DOUBLES) {
                 throw new IllegalArgumentException("Only doubles grant an extra turn");
+            }
+            boolean requiresBailTransaction = jailOutcome == JailOutcome.RELEASED_BY_BAIL
+                    || jailOutcome == JailOutcome.BAIL_DUE;
+            boolean invalidBailTransaction = jailBailTransaction.isPresent()
+                    && jailOutcome != JailOutcome.RELEASED_BY_BAIL
+                    && jailOutcome != JailOutcome.BAIL_DUE
+                    && jailOutcome != JailOutcome.SENT_TO_JAIL;
+            if (requiresBailTransaction && jailBailTransaction.isEmpty() || invalidBailTransaction) {
+                throw new IllegalArgumentException("Bail outcome must include its payment transaction");
             }
         }
     }
