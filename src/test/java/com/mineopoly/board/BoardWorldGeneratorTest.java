@@ -30,12 +30,39 @@ class BoardWorldGeneratorTest {
 
     @Test
     void tileCentersKeepTheirTileOrInteriorMaterial() {
-        assertEquals(Blocks.LIGHT_GRAY_CONCRETE,
+        assertEquals(Blocks.BIRCH_PLANKS,
                 BoardWorldGenerator.expectedFloorBlock(
                         new BoardPosition(1, 0), board, 8, 8));
+        assertEquals(Blocks.LIGHT_GRAY_CONCRETE,
+                BoardWorldGenerator.expectedFloorBlock(
+                        new BoardPosition(1, 0), board, 6, 6));
         assertEquals(Blocks.POLISHED_ANDESITE,
                 BoardWorldGenerator.expectedFloorBlock(
                         new BoardPosition(5, 5), board, 8, 8));
+    }
+
+    @Test
+    void everyPropertyGroupHasItsOwnCenterMarker() {
+        var markerBlocks = board.getTiles().stream()
+                .filter(tile -> tile.type() == BoardTileType.PROPERTY)
+                .map(tile -> BoardWorldGenerator.expectedFloorBlock(
+                        tile.position(), board, 7, 7))
+                .distinct()
+                .count();
+
+        assertEquals(8, markerBlocks);
+    }
+
+    @Test
+    void previousGenerationPalettesAreRecognizedPrecisely() {
+        var jail = board.getTile(11).position();
+
+        assertEquals(Blocks.IRON_BARS,
+                BoardWorldGenerator.legacyFloorBlock(jail, board, 1, 0, 8));
+        assertEquals(Blocks.BLACK_CONCRETE,
+                BoardWorldGenerator.legacyFloorBlock(jail, board, 2, 0, 8));
+        assertEquals(Blocks.IRON_BARS,
+                BoardWorldGenerator.legacyFloorBlock(jail, board, 2, 8, 8));
     }
 
     @Test

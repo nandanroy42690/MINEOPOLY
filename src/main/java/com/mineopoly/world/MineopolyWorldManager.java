@@ -54,7 +54,13 @@ public final class MineopolyWorldManager {
             throw new IllegalArgumentException("Board footprint extends outside the world border");
         }
 
-        BoardWorldGenerator.validateArea(level, originX, originZ);
+        int previousGenerationVersion = existing
+                .filter(state -> state.matchesLocation(dimension, originX, originZ))
+                .map(MineopolySavedData.BoardGeneration::version)
+                .orElse(0);
+        BoardWorldGenerator.validateArea(
+                level, originX, originZ, previousGenerationVersion
+        );
 
         savedData.setBoardGeneration(new MineopolySavedData.BoardGeneration(
                 dimension,
