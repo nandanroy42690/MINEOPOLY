@@ -61,14 +61,14 @@ public class OwnershipManager {
             );
         }
 
-        propertyOwners.put(propertyId, playerId);
-
         PropertyOwnership ownership =
                 new PropertyOwnership(propertyId, playerId);
 
         if (savedData != null) {
             savedData.saveOwnership(ownership);
         }
+
+        propertyOwners.put(propertyId, playerId);
 
         return ownership;
     }
