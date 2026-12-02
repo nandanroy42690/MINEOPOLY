@@ -7,9 +7,12 @@ import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.PropertyAuctionManager;
+import com.mineopoly.property.PurchasableRegistry;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.mojang.serialization.JsonOps;
 import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -162,9 +165,66 @@ class GameSessionManagerTest {
         assertEquals(GameStatus.PAUSED, restored.status());
         assertEquals(guest, restored.currentPlayerId());
         assertEquals(5, restored.playerPositions().get(host));
+        assertEquals(PropertyBoardMapping.create(new BoardManager()).getPropertyForTile(5).id(),
+                restored.purchaseOffer().orElseThrow().propertyId());
         assertEquals(lobby.id(), restartedServer.getForPlayer(guest).orElseThrow().id());
         assertThrows(IllegalStateException.class, () -> restartedServer.playTurn(lobby.id(), guest));
         assertEquals(GameStatus.IN_PROGRESS, restartedServer.resume(lobby.id(), host).status());
+    }
+
+    @Test
+    void unownedPropertyOffersPurchaseAndBlocksTurnsUntilResolved() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+
+        String propertyId = manager.getPendingPurchase(lobby.id()).propertyId();
+        assertThrows(IllegalStateException.class, () -> manager.playTurn(lobby.id(), guest));
+        int price = PurchasableRegistry.getById(propertyId).purchasePrice();
+        assertEquals(propertyId, manager.buyPendingProperty(lobby.id(), host).propertyId());
+        assertTrue(ownership.isOwnedBy(propertyId, host));
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - price, economy.getBalance(host).orElseThrow());
+        assertNull(manager.getPendingPurchase(lobby.id()));
+    }
+
+    @Test
+    void decliningPropertyStartsSessionScopedAuctionAndAwardsWinningBid() {
+        UUID spectator = UUID.randomUUID();
+        players.registerPlayer(spectator, "Outside");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        String propertyId = manager.getPendingPurchase(lobby.id()).propertyId();
+
+        var auction = manager.auctionPendingProperty(lobby.id(), host);
+        assertEquals(List.of(host, guest), auction.participants());
+        assertThrows(IllegalStateException.class,
+                () -> manager.placeBid(lobby.id(), spectator, propertyId, 25));
+        var bid = manager.placeBid(lobby.id(), guest, propertyId, 75);
+        assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED, bid.outcome());
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        var decoded = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        assertEquals(guest, decoded.getGameSessions().get(0).auctions().get(0).highBidder());
+        var result = manager.completeAuction(lobby.id(), host, propertyId);
+
+        assertEquals(PropertyAuctionManager.Status.SOLD, result.status());
+        assertEquals(guest, result.winnerId());
+        assertTrue(ownership.isOwnedBy(propertyId, guest));
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - 75, economy.getBalance(guest).orElseThrow());
     }
 
     @Test

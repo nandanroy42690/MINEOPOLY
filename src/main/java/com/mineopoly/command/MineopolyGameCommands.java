@@ -2,6 +2,7 @@ package com.mineopoly.command;
 
 import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.server.MineopolyServer;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
@@ -21,7 +22,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|start|roll|sellbuilding|mortgage|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|status|start|roll|buy|auction|bid|closeauction|sellbuilding|mortgage|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -108,6 +109,82 @@ public final class MineopolyGameCommands {
                                         return 0;
                                     }
                                 }))
+                                .then(Commands.literal("buy").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var manager = manager(source);
+                                        var session = manager.getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                        var property = manager.buyPendingProperty(session.id(), playerId);
+                                        source.sendSuccess(() -> Component.literal("Purchased "
+                                                + property.propertyId() + "."), false);
+                                        return 1;
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
+                                .then(Commands.literal("auction").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var manager = manager(source);
+                                        var session = manager.getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                        var auction = manager.auctionPendingProperty(session.id(), playerId);
+                                        source.sendSuccess(() -> Component.literal("Auction opened for "
+                                                + auction.propertyId() + ". Bid with /mineopoly game bid "
+                                                + auction.propertyId() + " <amount>."), false);
+                                        return 1;
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
+                                .then(Commands.literal("bid")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .then(Commands.argument("amount", IntegerArgumentType.integer(1))
+                                                        .executes(context -> {
+                                                            var source = context.getSource();
+                                                            try {
+                                                                UUID playerId = source.getPlayerOrException().getUUID();
+                                                                var manager = manager(source);
+                                                                var session = manager.getForPlayer(playerId)
+                                                                        .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                                                var result = manager.placeBid(session.id(), playerId,
+                                                                        StringArgumentType.getString(context, "property"),
+                                                                        IntegerArgumentType.getInteger(context, "amount"));
+                                                                if (result.outcome() != com.mineopoly.property.PropertyAuctionManager.BidOutcome.BID_ACCEPTED) {
+                                                                    source.sendFailure(Component.literal(result.message()));
+                                                                    return 0;
+                                                                }
+                                                                source.sendSuccess(() -> Component.literal(result.message()
+                                                                        + " Current high bid: " + result.currentHighBid()), false);
+                                                                return 1;
+                                                            } catch (Exception exception) {
+                                                                source.sendFailure(Component.literal(exception.getMessage()));
+                                                                return 0;
+                                                            }
+                                                        }))))
+                                .then(Commands.literal("closeauction")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .executes(context -> {
+                                                    var source = context.getSource();
+                                                    try {
+                                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                                        var manager = manager(source);
+                                                        var session = manager.getForPlayer(playerId)
+                                                                .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                                        var result = manager.completeAuction(session.id(), playerId,
+                                                                StringArgumentType.getString(context, "property"));
+                                                        source.sendSuccess(() -> Component.literal(result.message()), false);
+                                                        return 1;
+                                                    } catch (Exception exception) {
+                                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                                        return 0;
+                                                    }
+                                                })))
                                 .then(Commands.literal("sellbuilding")
                                         .then(Commands.argument("property", StringArgumentType.word())
                                                 .executes(context -> assetAction(context, false))))
@@ -243,7 +320,9 @@ public final class MineopolyGameCommands {
         String text = "Game " + session.id() + " | " + session.status()
                 + " | players: " + session.playerIds().size()
                 + (session.currentPlayerId() == null ? "" : " | turn: " + session.currentPlayerId())
-                + (session.winnerId() == null ? "" : " | winner: " + session.winnerId());
+                + (session.winnerId() == null ? "" : " | winner: " + session.winnerId())
+                + session.purchaseOffer().map(offer -> " | purchase offer: " + offer.propertyId()
+                        + " — /mineopoly game buy or auction").orElse("");
         return Component.literal(text).withStyle(ChatFormatting.GOLD);
     }
 

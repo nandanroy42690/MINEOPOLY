@@ -6,14 +6,19 @@ import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.ownership.PropertyOwnership;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.Optional;
 
 /** Coordinates ascending auctions for unowned purchasable board assets. */
 public final class PropertyAuctionManager {
+    private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
+    private static final Codec<Status> STATUS_CODEC = Codec.STRING.xmap(Status::valueOf, Status::name);
     private final MineopolyPlayerManager playerManager;
     private final OwnershipManager ownershipManager;
     private final EconomyManager economyManager;
@@ -31,6 +36,12 @@ public final class PropertyAuctionManager {
 
     /** Opens an auction to all currently registered players. */
     public synchronized AuctionSnapshot startAuction(String propertyId) {
+        return startAuction(propertyId, playerManager.getPlayers().stream()
+                .map(MineopolyPlayer::playerId).toList());
+    }
+
+    /** Opens an auction for an explicit participant list, such as one game session. */
+    public synchronized AuctionSnapshot startAuction(String propertyId, List<UUID> participantIds) {
         PurchasableRegistry.getById(propertyId);
         if (ownershipManager.isOwned(propertyId)) {
             throw new IllegalStateException("Owned assets cannot be auctioned");
@@ -39,10 +50,14 @@ public final class PropertyAuctionManager {
         if (existing != null && existing.status == Status.OPEN) {
             throw new IllegalStateException("An auction is already open for " + propertyId);
         }
-        List<UUID> participants = playerManager.getPlayers().stream()
-                .map(MineopolyPlayer::playerId).toList();
+        Objects.requireNonNull(participantIds, "Auction participants cannot be null");
+        List<UUID> participants = List.copyOf(participantIds);
         if (participants.isEmpty()) {
             throw new IllegalStateException("An auction requires registered players");
+        }
+        if (participants.stream().distinct().count() != participants.size()
+                || participants.stream().anyMatch(id -> !playerManager.isRegistered(id))) {
+            throw new IllegalArgumentException("Auction participants must be unique registered players");
         }
         AuctionState auction = new AuctionState(propertyId, participants);
         auctions.put(propertyId, auction);
@@ -115,6 +130,40 @@ public final class PropertyAuctionManager {
         return auction == null ? null : auction.snapshot();
     }
 
+    public synchronized List<AuctionSnapshot> snapshots() {
+        return auctions.values().stream().map(AuctionState::snapshot).toList();
+    }
+
+    /** Restores independently valid auction records and skips malformed entries. */
+    public synchronized int restore(List<AuctionSnapshot> snapshots) {
+        Objects.requireNonNull(snapshots, "Auction snapshots cannot be null");
+        auctions.clear();
+        for (AuctionSnapshot snapshot : snapshots) {
+            try {
+                PurchasableRegistry.getById(snapshot.propertyId());
+                if (ownershipManager.isOwned(snapshot.propertyId())
+                        || snapshot.participants().isEmpty()
+                        || snapshot.participants().stream().distinct().count() != snapshot.participants().size()
+                        || snapshot.participants().stream().anyMatch(id -> !playerManager.isRegistered(id))
+                        || snapshot.highBid() < 0
+                        || (snapshot.highBidder() == null) != (snapshot.highBid() == 0)
+                        || snapshot.highBidder() != null
+                                && !snapshot.participants().contains(snapshot.highBidder())
+                        || auctions.containsKey(snapshot.propertyId())) {
+                    continue;
+                }
+                AuctionState auction = new AuctionState(snapshot.propertyId(), snapshot.participants());
+                auction.highBid = snapshot.highBid();
+                auction.highBidder = snapshot.highBidder();
+                auction.status = snapshot.status();
+                auctions.put(snapshot.propertyId(), auction);
+            } catch (RuntimeException ignored) {
+                // Skip stale or malformed auction records without failing world startup.
+            }
+        }
+        return auctions.size();
+    }
+
     public enum Status { OPEN, SOLD, UNSOLD, FAILED_PAYMENT, FAILED, REFUND_FAILED, NOT_OPEN }
 
     public enum BidOutcome {
@@ -128,6 +177,15 @@ public final class PropertyAuctionManager {
             UUID highBidder,
             Status status
     ) {
+        public static final Codec<AuctionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(Codec.STRING.fieldOf("property_id").forGetter(AuctionSnapshot::propertyId),
+                        UUID_CODEC.listOf().fieldOf("participants").forGetter(AuctionSnapshot::participants),
+                        Codec.INT.optionalFieldOf("high_bid", 0).forGetter(AuctionSnapshot::highBid),
+                        UUID_CODEC.optionalFieldOf("high_bidder")
+                                .forGetter(auction -> Optional.ofNullable(auction.highBidder())),
+                        STATUS_CODEC.fieldOf("status").forGetter(AuctionSnapshot::status))
+                        .apply(instance, (property, participants, bid, bidder, status) ->
+                                new AuctionSnapshot(property, participants, bid, bidder.orElse(null), status)));
         public AuctionSnapshot {
             Objects.requireNonNull(propertyId, "Property ID cannot be null");
             participants = List.copyOf(participants);
