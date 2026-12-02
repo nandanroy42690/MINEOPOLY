@@ -12,6 +12,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -19,6 +20,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 
 import java.util.Set;
 import java.util.UUID;
@@ -34,7 +37,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     context.getSource().sendSuccess(
                                             () -> Component.literal(
-                                                    "Board commands: /mineopoly board go | /mineopoly board generate <originX> <originZ> (operator only)"
+                                                    "Board commands: /mineopoly board go | /mineopoly board return | /mineopoly board generate <originX> <originZ> (operator only)"
                                             ).withStyle(ChatFormatting.YELLOW),
                                             false
                                     );
@@ -66,7 +69,9 @@ public final class MineopolyGameCommands {
                                                             }
                                                         }))))
                                 .then(Commands.literal("go")
-                                        .executes(context -> goToBoard(context))))
+                                        .executes(context -> goToBoard(context)))
+                                .then(Commands.literal("return")
+                                        .executes(context -> returnToServerSpawn(context))))
                         .then(Commands.literal("game")
                                 .executes(context -> {
                                     var source = context.getSource();
@@ -361,6 +366,64 @@ public final class MineopolyGameCommands {
             }
             source.sendSuccess(
                     () -> Component.literal("Welcome to MINEOPOLY! You are at GO."),
+                    false
+            );
+            return 1;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int returnToServerSpawn(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            var player = source.getPlayer();
+            if (player == null) {
+                throw new IllegalStateException("Only players can return to the server spawn.");
+            }
+
+            ServerLevel overworld = source.getServer().overworld();
+            BlockPos configuredSpawn = source.getServer().getWorldData()
+                    .overworldData().getRespawnData().pos();
+            BlockPos feet = overworld.getHeightmapPos(
+                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    configuredSpawn
+            );
+            BlockPos floor = feet.below();
+            if (feet.getY() <= overworld.getMinY()
+                    || feet.getY() + 1 >= overworld.getMaxY()
+                    || !overworld.getWorldBorder().isWithinBounds(new AABB(
+                            feet.getX() + 0.2, feet.getY(), feet.getZ() + 0.2,
+                            feet.getX() + 0.8, feet.getY() + 1.8, feet.getZ() + 0.8
+                    ))
+                    || !overworld.getBlockState(floor).isFaceSturdy(
+                            overworld, floor, Direction.UP
+                    )
+                    || !overworld.getBlockState(feet).isAir()
+                    || !overworld.getBlockState(feet.above()).isAir()) {
+                throw new IllegalStateException(
+                        "The server spawn has no safe landing spot. Ask an operator to check it."
+                );
+            }
+
+            boolean teleported = player.teleportTo(
+                    overworld,
+                    feet.getX() + 0.5,
+                    feet.getY(),
+                    feet.getZ() + 0.5,
+                    Set.of(),
+                    0.0F,
+                    0.0F,
+                    false
+            );
+            if (!teleported) {
+                throw new IllegalStateException("Could not return you to the server spawn.");
+            }
+            source.sendSuccess(
+                    () -> Component.literal("Returned to the server spawn."),
                     false
             );
             return 1;
