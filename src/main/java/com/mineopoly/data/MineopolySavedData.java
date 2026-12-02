@@ -275,4 +275,11 @@ public final class MineopolySavedData extends SavedData {
         this.boardGeneration = Optional.of(boardGeneration);
         setDirty();
     }
+
+    public void clearBoardGeneration() {
+        if (boardGeneration.isPresent()) {
+            boardGeneration = Optional.empty();
+            setDirty();
+        }
+    }
 }

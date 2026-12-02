@@ -182,6 +182,47 @@ public final class BoardWorldGenerator {
         return placed;
     }
 
+    /** Removes the board only after the entire saved footprint passes validation. */
+    public static int clearGenerated(
+            ServerLevel level,
+            int originX,
+            int originZ,
+            int generationVersion
+    ) {
+        validateArea(level, originX, originZ, generationVersion);
+        int removed = 0;
+        for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
+            for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
+                BoardPosition position = new BoardPosition(chunkX, chunkZ);
+                int startX = position.toWorldBlockX(originX);
+                int startZ = position.toWorldBlockZ(originZ);
+                for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
+                    for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
+                        BlockPos floor = new BlockPos(
+                                startX + localX,
+                                BoardConfig.BOARD_Y_LEVEL,
+                                startZ + localZ
+                        );
+                        if (!level.getBlockState(floor).isAir()) {
+                            level.setBlock(floor, Blocks.AIR.defaultBlockState(), 3);
+                            removed++;
+                        }
+                    }
+                }
+            }
+        }
+
+        BoardManager board = new BoardManager();
+        for (BoardTile tile : board.getTiles()) {
+            BlockPos signPos = signPosition(originX, originZ, tile);
+            if (isMineopolySign(level, signPos)) {
+                level.setBlock(signPos, Blocks.AIR.defaultBlockState(), 3);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     static BlockPos signPosition(int originX, int originZ, BoardTile tile) {
         return new BlockPos(
                 originX + tile.position().x() * BLOCKS_PER_TILE + 8,

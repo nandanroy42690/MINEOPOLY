@@ -45,4 +45,17 @@ class MineopolyWorldPersistenceTest {
         assertTrue(oldState.matchesLocation("minecraft:overworld", 160, -32));
         assertTrue(!oldState.matchesLocation("minecraft:overworld", 176, -32));
     }
+
+    @Test
+    void boardGenerationCanBeClearedAfterReset() {
+        var saved = new MineopolySavedData();
+        saved.setBoardGeneration(new MineopolySavedData.BoardGeneration(
+                "minecraft:overworld", 160, -32,
+                MineopolyWorldConfig.GENERATION_VERSION, true
+        ));
+
+        saved.clearBoardGeneration();
+
+        assertTrue(saved.getBoardGeneration().isEmpty());
+    }
 }

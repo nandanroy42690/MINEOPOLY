@@ -37,7 +37,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     context.getSource().sendSuccess(
                                             () -> Component.literal(
-                                                    "Board commands: /mineopoly board go | /mineopoly board return | /mineopoly board generate <originX> <originZ> (operator only)"
+                                                    "Board commands: /mineopoly board go | return | status | generate <originX> <originZ> | reset confirm (operator only)"
                                             ).withStyle(ChatFormatting.YELLOW),
                                             false
                                     );
@@ -70,6 +70,37 @@ public final class MineopolyGameCommands {
                                                                 return 0;
                                                             }
                                                         }))))
+                                .then(Commands.literal("status").executes(context -> {
+                                    var source = context.getSource();
+                                    var state = MineopolyServer.getSavedData(source.getServer()).getBoardGeneration();
+                                    if (state.isEmpty()) {
+                                        source.sendSuccess(() -> Component.literal("No MINEOPOLY board is registered."), false);
+                                    } else {
+                                        var board = state.get();
+                                        String status = board.complete() ? "complete" : "generation pending";
+                                        source.sendSuccess(() -> Component.literal("MINEOPOLY board: " + status
+                                                + " | dimension: " + board.dimension()
+                                                + " | origin: " + board.originX() + ", " + board.originZ()
+                                                + " | version: " + board.version()), false);
+                                    }
+                                    return 1;
+                                }))
+                                .then(Commands.literal("reset").then(Commands.literal("confirm")
+                                        .requires(source -> source.getPlayer() != null
+                                                && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
+                                        .executes(context -> {
+                                            var source = context.getSource();
+                                            try {
+                                                int removed = MineopolyWorldManager.resetBoard(source.getLevel(),
+                                                        MineopolyServer.getSavedData(source.getServer()));
+                                                source.sendSuccess(() -> Component.literal("Removed " + removed
+                                                        + " generated board blocks and cleared its saved location."), true);
+                                                return 1;
+                                            } catch (IllegalArgumentException | IllegalStateException exception) {
+                                                source.sendFailure(Component.literal(exception.getMessage()));
+                                                return 0;
+                                            }
+                                        })))
                                 .then(Commands.literal("go")
                                         .executes(context -> goToBoard(context)))
                                 .then(Commands.literal("return")
