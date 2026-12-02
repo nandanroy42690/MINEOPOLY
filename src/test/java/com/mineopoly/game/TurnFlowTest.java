@@ -223,6 +223,40 @@ class TurnFlowTest {
     }
 
     @Test
+    void fullTurnResolvesOwnedTransportRent() {
+        UUID visitor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(visitor, "Visitor");
+        players.registerPlayer(owner, "Owner");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping propertyMapping = PropertyBoardMapping.create(board);
+        var specialMapping = com.mineopoly.property.SpecialPropertyBoardMapping.create(board);
+        int transportTile = specialMapping.getAllMappings().entrySet().stream()
+                .filter(entry -> entry.getValue().id().equals("transport_1"))
+                .findFirst().orElseThrow().getKey();
+        ownership.purchaseProperty("transport_1", owner);
+        TurnManager turns = new TurnManager(List.of(visitor, owner));
+        PlayerPosition position = new PlayerPosition(visitor);
+        position.setPositionIndex(transportTile - 2);
+
+        var result = turns.playTurn(position, new DiceManager(() -> 1),
+                new MovementManager(), economy, 200, 100, board, propertyMapping, ownership);
+
+        assertEquals(transportTile, position.getPositionIndex());
+        assertEquals(SpecialPropertyLandingManager.Outcome.RENT_PAID,
+                result.specialProperty().outcome());
+        assertEquals(25, result.specialProperty().rent());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - 25,
+                economy.getBalance(visitor).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE + 25,
+                economy.getBalance(owner).orElseThrow());
+    }
+
+    @Test
     void invalidActivePositionDoesNotRollOrAdvanceTurn() {
         UUID active = UUID.randomUUID();
         UUID other = UUID.randomUUID();

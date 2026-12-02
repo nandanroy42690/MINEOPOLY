@@ -8,6 +8,7 @@ import com.mineopoly.board.BoardTileType;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.SpecialPropertyBoardMapping;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,6 +20,8 @@ public final class TurnManager {
 
     private final List<UUID> playerOrder;
     private final SpecialTileManager specialTileManager;
+    private final SpecialPropertyLandingManager specialPropertyLandingManager =
+            new SpecialPropertyLandingManager();
     private int currentPlayerIndex;
     private int consecutiveDoubles;
 
@@ -166,14 +169,20 @@ public final class TurnManager {
         }
 
         int jailTileIndex = findJailTileIndex(boardManager);
+        SpecialPropertyBoardMapping specialPropertyMapping =
+                SpecialPropertyBoardMapping.create(boardManager);
         DiceManager.DiceRoll diceRoll = roll(diceManager);
         if (diceRoll.isDoubles() && consecutiveDoubles == 2) {
             position.setPositionIndex(jailTileIndex);
             consecutiveDoubles = 0;
             PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
                     position, boardManager, propertyMapping, ownershipManager, economyManager);
+            SpecialPropertyLandingManager.Result specialProperty =
+                    specialPropertyLandingManager.resolve(position, diceRoll.total(),
+                            boardManager, specialPropertyMapping, ownershipManager, economyManager);
             UUID nextPlayerId = advanceTurn();
             return new TurnResult(activePlayerId, diceRoll, Optional.empty(), landing,
+                    specialProperty,
                     true, false, consecutiveDoubles, Optional.empty(), nextPlayerId);
         }
 
@@ -182,6 +191,9 @@ public final class TurnManager {
                 movementManager, economyManager, goSalary);
         PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
                 position, boardManager, propertyMapping, ownershipManager, economyManager);
+        SpecialPropertyLandingManager.Result specialProperty =
+                specialPropertyLandingManager.resolve(position, diceRoll.total(),
+                        boardManager, specialPropertyMapping, ownershipManager, economyManager);
         SpecialTileManager.SpecialTileResult specialTile = specialTileManager.resolve(
                 position, boardManager, economyManager, goSalary, taxAmount);
         if (specialTile.sentToJail()) {
@@ -190,7 +202,7 @@ public final class TurnManager {
         boolean extraTurnGranted = diceRoll.isDoubles() && !specialTile.sentToJail();
         UUID nextPlayerId = extraTurnGranted ? activePlayerId : advanceTurn();
         return new TurnResult(activePlayerId, diceRoll, Optional.of(movement), landing,
-                specialTile.sentToJail(), extraTurnGranted, consecutiveDoubles,
+                specialProperty, specialTile.sentToJail(), extraTurnGranted, consecutiveDoubles,
                 Optional.of(specialTile), nextPlayerId);
     }
 
@@ -208,6 +220,7 @@ public final class TurnManager {
             DiceManager.DiceRoll diceRoll,
             Optional<TurnMovementResult> movement,
             PropertyLandingManager.LandingResult landing,
+            SpecialPropertyLandingManager.Result specialProperty,
             boolean sentToJail,
             boolean extraTurnGranted,
             int consecutiveDoubles,
@@ -219,6 +232,7 @@ public final class TurnManager {
             Objects.requireNonNull(diceRoll, "Dice roll cannot be null");
             Objects.requireNonNull(movement, "Movement result cannot be null");
             Objects.requireNonNull(landing, "Landing result cannot be null");
+            Objects.requireNonNull(specialProperty, "Special property result cannot be null");
             Objects.requireNonNull(specialTile, "Special tile result cannot be null");
             Objects.requireNonNull(nextPlayerId, "Next player cannot be null");
             if (consecutiveDoubles < 0 || consecutiveDoubles > 2) {

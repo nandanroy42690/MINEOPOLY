@@ -3,7 +3,7 @@ package com.mineopoly.ownership;
 import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.player.MineopolyPlayerManager;
-import com.mineopoly.property.PropertyRegistry;
+import com.mineopoly.property.PurchasableRegistry;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -95,7 +95,7 @@ public class OwnershipManager {
             );
         }
 
-        var property = PropertyRegistry.getById(propertyId);
+        var property = PurchasableRegistry.getById(propertyId);
         int price = property.purchasePrice();
 
         if (!economyManager.canAfford(playerId, price)) {
@@ -270,7 +270,7 @@ public class OwnershipManager {
     }
 
     private void validateProperty(String propertyId) {
-        PropertyRegistry.getById(propertyId);
+        PurchasableRegistry.getById(propertyId);
     }
 
     private void validatePlayer(UUID playerId) {

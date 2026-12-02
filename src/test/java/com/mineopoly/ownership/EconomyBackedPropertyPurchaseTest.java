@@ -102,4 +102,16 @@ class EconomyBackedPropertyPurchaseTest {
         assertTrue(transientOwnership.isOwnedBy("plains_1", buyer));
         assertEquals(start - price, economy.getBalance(buyer).orElseThrow());
     }
+
+    @Test
+    void transportCanBePurchasedAndPersistedThroughTheSharedOwnershipManager() {
+        int start = economy.getBalance(buyer).orElseThrow();
+        var definition = com.mineopoly.property.PurchasableRegistry.getById("transport_1");
+
+        ownership.purchasePropertyWithEconomy("transport_1", buyer, economy);
+
+        assertTrue(ownership.isOwnedBy("transport_1", buyer));
+        assertEquals(start - definition.purchasePrice(), economy.getBalance(buyer).orElseThrow());
+        assertEquals(buyer, savedData.getOwnership("transport_1").orElseThrow().ownerId());
+    }
 }

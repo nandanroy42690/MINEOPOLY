@@ -18,7 +18,7 @@ public record PropertyDefinition(
         int baseRent,
         int houseCost,
         int hotelCost
-) {
+) implements PurchasableDefinition {
 
     public PropertyDefinition {
         Objects.requireNonNull(id, "Property ID cannot be null");
