@@ -11,6 +11,22 @@ public final class BoardWorldGenerator {
     private static final int BLOCKS_PER_TILE = BoardConfig.CHUNK_SIZE_BLOCKS;
     private static final int CENTER_MARKER_MIN = 7;
     private static final int CENTER_MARKER_MAX = 8;
+    private static final String BOARD_LOGO = "MINEOPOLY";
+    private static final int LOGO_PIXEL_SCALE = 2;
+    private static final int LOGO_CHARACTER_WIDTH = 6;
+    private static final int LOGO_START_X = 42;
+    private static final int LOGO_START_Z = 89;
+    private static final String[][] LOGO_GLYPHS = {
+            {"10001", "11011", "10101", "10101", "10001", "10001", "10001"}, // M
+            {"11111", "00100", "00100", "00100", "00100", "00100", "11111"}, // I
+            {"10001", "11001", "10101", "10011", "10001", "10001", "10001"}, // N
+            {"11111", "10000", "10000", "11110", "10000", "10000", "11111"}, // E
+            {"01110", "10001", "10001", "10001", "10001", "10001", "01110"}, // O
+            {"11110", "10001", "10001", "11110", "10000", "10000", "10000"}, // P
+            {"01110", "10001", "10001", "10001", "10001", "10001", "01110"}, // O
+            {"10001", "10001", "10001", "10001", "10001", "10001", "11111"}, // L
+            {"10001", "10001", "01010", "00100", "00100", "00100", "00100"}  // Y
+    };
 
     private BoardWorldGenerator() { }
 
@@ -33,9 +49,6 @@ public final class BoardWorldGenerator {
                 BoardPosition position = new BoardPosition(chunkX, chunkZ);
                 int startX = position.toWorldBlockX(originX);
                 int startZ = position.toWorldBlockZ(originZ);
-                Block previousBase = previousGenerationVersion == 0
-                        ? null
-                        : legacyFloorBlock(position, board);
                 for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
                     for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
                         Block expected = expectedFloorBlock(
@@ -47,9 +60,10 @@ public final class BoardWorldGenerator {
                                 startZ + localZ
                         );
                         var current = level.getBlockState(blockPos);
-                        boolean previousBoardBlock = previousBase != null
+                        boolean previousBoardBlock = previousGenerationVersion > 0
                                 && current.is(legacyFloorBlock(
-                                        previousBase,
+                                        position,
+                                        board,
                                         previousGenerationVersion,
                                         localX,
                                         localZ
@@ -105,12 +119,15 @@ public final class BoardWorldGenerator {
                 || localZ < 0 || localZ >= BLOCKS_PER_TILE) {
             throw new IllegalArgumentException("Local tile coordinates must be between 0 and 15");
         }
-        if (isTileEdge(localX, localZ)) {
-            return Blocks.BLACK_CONCRETE;
-        }
         BoardTile tile = position.isPerimeter()
                 ? board.getTile(position.getPerimeterIndex())
                 : null;
+        if (tile == null && isLogoPixel(position, localX, localZ)) {
+            return Blocks.GOLD_BLOCK;
+        }
+        if (isTileEdge(localX, localZ)) {
+            return Blocks.BLACK_CONCRETE;
+        }
         if (tile != null && isCenterMarker(localX, localZ)) {
             return tileAccentBlock(tile);
         }
@@ -130,20 +147,24 @@ public final class BoardWorldGenerator {
             int localX,
             int localZ
     ) {
-        return legacyFloorBlock(
-                legacyFloorBlock(position, board), version, localX, localZ
-        );
-    }
-
-    private static Block legacyFloorBlock(
-            Block base,
-            int version,
-            int localX,
-            int localZ
-    ) {
-        return version == 2 && isTileEdge(localX, localZ)
-                ? Blocks.BLACK_CONCRETE
-                : base;
+        if (version >= 3) {
+            if (isTileEdge(localX, localZ)) {
+                return Blocks.BLACK_CONCRETE;
+            }
+            BoardTile tile = position.isPerimeter()
+                    ? board.getTile(position.getPerimeterIndex())
+                    : null;
+            if (tile == null) {
+                return Blocks.POLISHED_ANDESITE;
+            }
+            return isCenterMarker(localX, localZ)
+                    ? tileAccentBlock(tile)
+                    : tileBaseBlock(tile);
+        }
+        if (version == 2 && isTileEdge(localX, localZ)) {
+            return Blocks.BLACK_CONCRETE;
+        }
+        return legacyFloorBlock(position, board);
     }
 
     private static boolean isTileEdge(int localX, int localZ) {
@@ -154,6 +175,31 @@ public final class BoardWorldGenerator {
     private static boolean isCenterMarker(int localX, int localZ) {
         return localX >= CENTER_MARKER_MIN && localX <= CENTER_MARKER_MAX
                 && localZ >= CENTER_MARKER_MIN && localZ <= CENTER_MARKER_MAX;
+    }
+
+    private static boolean isLogoPixel(
+            BoardPosition position,
+            int localX,
+            int localZ
+    ) {
+        int boardX = position.x() * BLOCKS_PER_TILE + localX;
+        int boardZ = position.z() * BLOCKS_PER_TILE + localZ;
+        int pixelX = boardX - LOGO_START_X;
+        int pixelZ = boardZ - LOGO_START_Z;
+        int logoWidth = BOARD_LOGO.length()
+                * LOGO_CHARACTER_WIDTH * LOGO_PIXEL_SCALE;
+        int logoHeight = LOGO_GLYPHS[0].length * LOGO_PIXEL_SCALE;
+        if (pixelX < 0 || pixelX >= logoWidth
+                || pixelZ < 0 || pixelZ >= logoHeight) {
+            return false;
+        }
+
+        int character = pixelX
+                / (LOGO_CHARACTER_WIDTH * LOGO_PIXEL_SCALE);
+        int column = (pixelX / LOGO_PIXEL_SCALE) % LOGO_CHARACTER_WIDTH;
+        int row = pixelZ / LOGO_PIXEL_SCALE;
+        return column < 5
+                && LOGO_GLYPHS[character][row].charAt(column) == '1';
     }
 
     private static Block tileBaseBlock(BoardTile tile) {

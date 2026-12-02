@@ -63,6 +63,23 @@ class BoardWorldGeneratorTest {
                 BoardWorldGenerator.legacyFloorBlock(jail, board, 2, 0, 8));
         assertEquals(Blocks.IRON_BARS,
                 BoardWorldGenerator.legacyFloorBlock(jail, board, 2, 8, 8));
+        assertEquals(Blocks.POLISHED_ANDESITE,
+                BoardWorldGenerator.legacyFloorBlock(
+                        new BoardPosition(2, 5), board, 3, 10, 9));
+    }
+
+    @Test
+    void centralLogoIsPlacedOnlyInTheNonPlayableInterior() {
+        var logoStartTile = new BoardPosition(2, 5);
+        assertEquals(Blocks.GOLD_BLOCK,
+                BoardWorldGenerator.expectedFloorBlock(
+                        logoStartTile, board, 10, 9));
+        assertEquals(Blocks.POLISHED_ANDESITE,
+                BoardWorldGenerator.expectedFloorBlock(
+                        logoStartTile, board, 12, 9));
+        assertEquals(Blocks.BLACK_CONCRETE,
+                BoardWorldGenerator.expectedFloorBlock(
+                        new BoardPosition(1, 5), board, 15, 9));
     }
 
     @Test
