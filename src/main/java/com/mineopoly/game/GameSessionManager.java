@@ -14,6 +14,7 @@ import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.PropertyDevelopmentManager;
 import com.mineopoly.property.PropertyAuctionManager;
 import com.mineopoly.property.PurchasableRegistry;
+import com.mineopoly.property.PropertyTradeManager;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
@@ -197,6 +198,91 @@ public final class GameSessionManager {
         return result;
     }
 
+    public synchronized PropertyDevelopmentManager.DevelopmentResult buildHouse(
+            UUID sessionId, UUID playerId, String propertyId
+    ) {
+        Session session = requireSession(sessionId);
+        requireActiveParticipant(session, playerId);
+        requireNoPendingDebt(session);
+        return development.buildHouse(propertyId, playerId);
+    }
+
+    public synchronized PropertyDevelopmentManager.DevelopmentResult buildHotel(
+            UUID sessionId, UUID playerId, String propertyId
+    ) {
+        Session session = requireSession(sessionId);
+        requireActiveParticipant(session, playerId);
+        requireNoPendingDebt(session);
+        return development.buildHotel(propertyId, playerId);
+    }
+
+    public synchronized PropertyDevelopmentManager.DevelopmentResult unmortgageAsset(
+            UUID sessionId, UUID playerId, String propertyId
+    ) {
+        Session session = requireSession(sessionId);
+        requireActiveParticipant(session, playerId);
+        requireNoPendingDebt(session);
+        return development.unmortgage(propertyId, playerId);
+    }
+
+    private void requireNoPendingDebt(Session session) {
+        if (session.pendingDebt != null) {
+            throw new IllegalStateException("Settle the pending debt or declare bankruptcy first.");
+        }
+    }
+
+    public synchronized TradeOffer offerTrade(UUID sessionId, UUID sellerId,
+                                               UUID buyerId, String propertyId, int price) {
+        Session session = requireSession(sessionId);
+        requireActiveParticipant(session, sellerId);
+        requireActiveParticipant(session, buyerId);
+        requireNoPendingDebt(session);
+        if (session.pendingPurchase != null || hasOpenAuction(session)) {
+            throw new IllegalStateException("Resolve the pending property action before trading.");
+        }
+        if (session.pendingTrade != null) throw new IllegalStateException("A trade offer is already pending.");
+        if (sellerId.equals(buyerId)) throw new IllegalArgumentException("Cannot offer a trade to yourself.");
+        if (!ownership.isOwnedBy(propertyId, sellerId)) {
+            throw new IllegalStateException("Seller does not own this asset.");
+        }
+        if (price < 0) throw new IllegalArgumentException("Trade price cannot be negative.");
+        session.pendingTrade = new TradeOffer(propertyId, sellerId, buyerId, price);
+        persist();
+        return session.pendingTrade;
+    }
+
+    public synchronized PropertyTradeManager.TradeResult acceptTrade(UUID sessionId, UUID buyerId) {
+        Session session = requireSession(sessionId);
+        TradeOffer offer = requireTradeOffer(session, buyerId);
+        PropertyTradeManager.TradeResult result = new PropertyTradeManager(
+                ownership, economy, development).trade(offer.propertyId(), offer.sellerId(),
+                offer.buyerId(), offer.price());
+        if (result.successful() || result.outcome() != PropertyTradeManager.Outcome.PAYMENT_FAILED) {
+            session.pendingTrade = null;
+        }
+        persist();
+        return result;
+    }
+
+    public synchronized void declineTrade(UUID sessionId, UUID playerId) {
+        Session session = requireSession(sessionId);
+        TradeOffer offer = session.pendingTrade;
+        if (offer == null || (!offer.sellerId().equals(playerId) && !offer.buyerId().equals(playerId))) {
+            throw new IllegalStateException("No trade offer is pending for this player.");
+        }
+        session.pendingTrade = null;
+        persist();
+    }
+
+    private TradeOffer requireTradeOffer(Session session, UUID buyerId) {
+        Objects.requireNonNull(buyerId, "Buyer ID cannot be null");
+        TradeOffer offer = session.pendingTrade;
+        if (offer == null || !offer.buyerId().equals(buyerId)) {
+            throw new IllegalStateException("No trade offer is pending for this buyer.");
+        }
+        return offer;
+    }
+
     private PendingPropertyOffer requirePendingPurchase(Session session, UUID playerId) {
         Objects.requireNonNull(playerId, "Player ID cannot be null");
         PendingPropertyOffer offer = session.pendingPurchase;
@@ -256,6 +342,10 @@ public final class GameSessionManager {
             session.players.remove(debtorId);
             session.positions.remove(debtorId);
             playerSessions.remove(debtorId);
+            if (session.pendingTrade != null && (session.pendingTrade.sellerId().equals(debtorId)
+                    || session.pendingTrade.buyerId().equals(debtorId))) {
+                session.pendingTrade = null;
+            }
             if (debtorId.equals(session.hostId) && !session.players.isEmpty()) {
                 session.hostId = session.players.get(0);
             }
@@ -371,6 +461,10 @@ public final class GameSessionManager {
         session.positions.remove(playerId);
         if (session.pendingPurchase != null && session.pendingPurchase.playerId().equals(playerId)) {
             session.pendingPurchase = null;
+        }
+        if (session.pendingTrade != null && (session.pendingTrade.sellerId().equals(playerId)
+                || session.pendingTrade.buyerId().equals(playerId))) {
+            session.pendingTrade = null;
         }
         if (session.status == GameStatus.IN_PROGRESS || session.status == GameStatus.PAUSED) {
             session.turns.eliminatePlayer(playerId);
@@ -511,6 +605,12 @@ public final class GameSessionManager {
                 || session.pendingDebt != null)) {
             throw new IllegalArgumentException("Saved property offer is invalid");
         }
+        session.pendingTrade = snapshot.pendingTrade().orElse(null);
+        if (session.pendingTrade != null && (!session.players.contains(session.pendingTrade.sellerId())
+                || !session.players.contains(session.pendingTrade.buyerId())
+                || !ownership.isOwnedBy(session.pendingTrade.propertyId(), session.pendingTrade.sellerId()))) {
+            throw new IllegalArgumentException("Saved trade offer is invalid");
+        }
         session.auctions.restore(snapshot.auctions());
         if (session.auctions.snapshots().stream().anyMatch(auction -> auction.status()
                 == PropertyAuctionManager.Status.OPEN && auction.participants().stream()
@@ -530,7 +630,7 @@ public final class GameSessionManager {
                 ? GameStatus.PAUSED : session.status;
         return new SessionSnapshot(session.id, session.hostId, savedStatus,
                 session.players, positions, turnState, Optional.ofNullable(session.pendingDebt),
-                Optional.ofNullable(session.pendingPurchase), session.auctions == null
+                Optional.ofNullable(session.pendingPurchase), Optional.ofNullable(session.pendingTrade), session.auctions == null
                         ? List.of() : session.auctions.snapshots());
     }
 
@@ -584,7 +684,8 @@ public final class GameSessionManager {
         return new SessionView(session.id, session.hostId, session.status,
                 session.players, current, session.winnerId, session.positions.entrySet().stream()
                         .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,
-                                entry -> entry.getValue().getPositionIndex())), session.pendingPurchase);
+                                entry -> entry.getValue().getPositionIndex())), session.pendingPurchase,
+                session.pendingTrade);
     }
 
     private static final class Session {
@@ -598,6 +699,7 @@ public final class GameSessionManager {
         private UUID winnerId;
         private PendingDebt pendingDebt;
         private PendingPropertyOffer pendingPurchase;
+        private TradeOffer pendingTrade;
         private PropertyAuctionManager auctions;
 
         private Session(UUID id, UUID hostId) {
@@ -610,7 +712,7 @@ public final class GameSessionManager {
     public record SessionView(UUID id, UUID hostId, GameStatus status,
                               List<UUID> playerIds, UUID currentPlayerId,
                               UUID winnerId, Map<UUID, Integer> playerPositions,
-                              PendingPropertyOffer pendingPurchase) {
+                              PendingPropertyOffer pendingPurchase, TradeOffer pendingTrade) {
         public SessionView {
             playerIds = Collections.unmodifiableList(new ArrayList<>(playerIds));
             playerPositions = Collections.unmodifiableMap(new LinkedHashMap<>(playerPositions));
@@ -620,6 +722,7 @@ public final class GameSessionManager {
         public Optional<PendingPropertyOffer> purchaseOffer() {
             return Optional.ofNullable(pendingPurchase);
         }
+        public Optional<TradeOffer> tradeOffer() { return Optional.ofNullable(pendingTrade); }
     }
 
     public record PositionSnapshot(UUID playerId, int positionIndex) {
@@ -640,6 +743,7 @@ public final class GameSessionManager {
                                   Optional<TurnManager.Snapshot> turnState,
                                   Optional<PendingDebt> pendingDebt,
                                   Optional<PendingPropertyOffer> pendingPurchase,
+                                  Optional<TradeOffer> pendingTrade,
                                   List<PropertyAuctionManager.AuctionSnapshot> auctions) {
         public static final Codec<SessionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.fieldOf("id").forGetter(SessionSnapshot::id),
@@ -654,6 +758,8 @@ public final class GameSessionManager {
                                 .forGetter(SessionSnapshot::pendingDebt),
                         PendingPropertyOffer.CODEC.optionalFieldOf("pending_purchase")
                                 .forGetter(SessionSnapshot::pendingPurchase),
+                        TradeOffer.CODEC.optionalFieldOf("pending_trade")
+                                .forGetter(SessionSnapshot::pendingTrade),
                         PropertyAuctionManager.AuctionSnapshot.CODEC.listOf()
                                 .optionalFieldOf("auctions", List.of())
                                 .forGetter(SessionSnapshot::auctions))
@@ -667,6 +773,7 @@ public final class GameSessionManager {
             Objects.requireNonNull(turnState, "Turn state cannot be null");
             Objects.requireNonNull(pendingDebt, "Pending debt cannot be null");
             Objects.requireNonNull(pendingPurchase, "Pending purchase cannot be null");
+            Objects.requireNonNull(pendingTrade, "Pending trade cannot be null");
             auctions = List.copyOf(auctions);
         }
     }
@@ -697,6 +804,23 @@ public final class GameSessionManager {
             Objects.requireNonNull(playerId, "Player ID cannot be null");
             Objects.requireNonNull(propertyId, "Property ID cannot be null");
             if (propertyId.isBlank()) throw new IllegalArgumentException("Property ID cannot be blank");
+        }
+    }
+
+    public record TradeOffer(String propertyId, UUID sellerId, UUID buyerId, int price) {
+        public static final Codec<TradeOffer> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(Codec.STRING.fieldOf("property_id").forGetter(TradeOffer::propertyId),
+                        UUID_CODEC.fieldOf("seller_id").forGetter(TradeOffer::sellerId),
+                        UUID_CODEC.fieldOf("buyer_id").forGetter(TradeOffer::buyerId),
+                        Codec.INT.fieldOf("price").forGetter(TradeOffer::price))
+                        .apply(instance, TradeOffer::new));
+        public TradeOffer {
+            Objects.requireNonNull(propertyId, "Property ID cannot be null");
+            Objects.requireNonNull(sellerId, "Seller ID cannot be null");
+            Objects.requireNonNull(buyerId, "Buyer ID cannot be null");
+            if (sellerId.equals(buyerId) || price < 0) {
+                throw new IllegalArgumentException("Invalid trade offer");
+            }
         }
     }
 }

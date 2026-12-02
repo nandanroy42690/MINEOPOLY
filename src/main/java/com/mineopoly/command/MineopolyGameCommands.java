@@ -22,7 +22,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|start|roll|buy|auction|bid|closeauction|sellbuilding|mortgage|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|status|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -185,12 +185,28 @@ public final class MineopolyGameCommands {
                                                         return 0;
                                                     }
                                                 })))
+                                .then(Commands.literal("buildhouse")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .executes(context -> assetAction(context, "buildhouse"))))
+                                .then(Commands.literal("buildhotel")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .executes(context -> assetAction(context, "buildhotel"))))
                                 .then(Commands.literal("sellbuilding")
                                         .then(Commands.argument("property", StringArgumentType.word())
-                                                .executes(context -> assetAction(context, false))))
+                                                .executes(context -> assetAction(context, "sellbuilding"))))
                                 .then(Commands.literal("mortgage")
                                         .then(Commands.argument("property", StringArgumentType.word())
-                                                .executes(context -> assetAction(context, true))))
+                                                .executes(context -> assetAction(context, "mortgage"))))
+                                .then(Commands.literal("unmortgage")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .executes(context -> assetAction(context, "unmortgage"))))
+                                .then(Commands.literal("offertrade")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .then(Commands.argument("buyer", EntityArgument.player())
+                                                        .then(Commands.argument("price", IntegerArgumentType.integer(0))
+                                                                .executes(context -> offerTrade(context))))))
+                                .then(Commands.literal("accepttrade").executes(context -> tradeResponse(context, true)))
+                                .then(Commands.literal("declinetrade").executes(context -> tradeResponse(context, false)))
                                 .then(Commands.literal("settle").executes(context -> debtAction(context, false)))
                                 .then(Commands.literal("bankrupt").executes(context -> debtAction(context, true)))
                                 .then(Commands.literal("cancel").executes(context -> hostAction(context,
@@ -250,7 +266,7 @@ public final class MineopolyGameCommands {
 
     private static int assetAction(
             com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
-            boolean mortgage
+            String action
     ) {
         var source = context.getSource();
         try {
@@ -259,9 +275,14 @@ public final class MineopolyGameCommands {
             var session = manager.getForPlayer(playerId)
                     .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
             String propertyId = StringArgumentType.getString(context, "property");
-            var result = mortgage
-                    ? manager.mortgageAsset(session.id(), playerId, propertyId)
-                    : manager.sellBuilding(session.id(), playerId, propertyId);
+            var result = switch (action) {
+                case "buildhouse" -> manager.buildHouse(session.id(), playerId, propertyId);
+                case "buildhotel" -> manager.buildHotel(session.id(), playerId, propertyId);
+                case "sellbuilding" -> manager.sellBuilding(session.id(), playerId, propertyId);
+                case "mortgage" -> manager.mortgageAsset(session.id(), playerId, propertyId);
+                case "unmortgage" -> manager.unmortgageAsset(session.id(), playerId, propertyId);
+                default -> throw new IllegalArgumentException("Unknown property action.");
+            };
             if (!result.successful()) {
                 source.sendFailure(Component.literal(result.outcome().toString()));
                 return 0;
@@ -269,6 +290,57 @@ public final class MineopolyGameCommands {
             source.sendSuccess(() -> Component.literal(result.outcome() + " | " + result.propertyId()
                     + " | balance: " + managerBalance(source, playerId))
                     .withStyle(ChatFormatting.GREEN), false);
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int offerTrade(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID sellerId = source.getPlayerOrException().getUUID();
+            UUID buyerId = EntityArgument.getPlayer(context, "buyer").getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(sellerId)
+                    .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var offer = manager.offerTrade(session.id(), sellerId, buyerId,
+                    StringArgumentType.getString(context, "property"),
+                    IntegerArgumentType.getInteger(context, "price"));
+            source.sendSuccess(() -> Component.literal("Trade offer sent to " + buyerId
+                    + ": " + offer.propertyId() + " for " + offer.price()
+                    + " coins. They can /mineopoly game accepttrade or declinetrade."), false);
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int tradeResponse(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
+            boolean accept
+    ) {
+        var source = context.getSource();
+        try {
+            UUID playerId = source.getPlayerOrException().getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(playerId)
+                    .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            if (accept) {
+                var result = manager.acceptTrade(session.id(), playerId);
+                if (!result.successful()) {
+                    source.sendFailure(Component.literal(result.message()));
+                    return 0;
+                }
+                source.sendSuccess(() -> Component.literal(result.message()), false);
+            } else {
+                manager.declineTrade(session.id(), playerId);
+                source.sendSuccess(() -> Component.literal("Trade offer declined or cancelled."), false);
+            }
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
@@ -322,7 +394,9 @@ public final class MineopolyGameCommands {
                 + (session.currentPlayerId() == null ? "" : " | turn: " + session.currentPlayerId())
                 + (session.winnerId() == null ? "" : " | winner: " + session.winnerId())
                 + session.purchaseOffer().map(offer -> " | purchase offer: " + offer.propertyId()
-                        + " — /mineopoly game buy or auction").orElse("");
+                        + " — /mineopoly game buy or auction").orElse("")
+                + session.tradeOffer().map(offer -> " | trade offer: " + offer.propertyId()
+                        + " for " + offer.price() + " coins from " + offer.sellerId()).orElse("");
         return Component.literal(text).withStyle(ChatFormatting.GOLD);
     }
 

@@ -9,6 +9,7 @@ import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.PropertyAuctionManager;
 import com.mineopoly.property.PurchasableRegistry;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.mojang.serialization.JsonOps;
 import java.util.UUID;
@@ -225,6 +226,57 @@ class GameSessionManagerTest {
         assertEquals(guest, result.winnerId());
         assertTrue(ownership.isOwnedBy(propertyId, guest));
         assertEquals(MineopolyPlayer.STARTING_BALANCE - 75, economy.getBalance(guest).orElseThrow());
+    }
+
+    @Test
+    void propertyDevelopmentCommandsUseRulesAndAllowMortgageRedemption() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        ownership.purchaseProperty("plains_1", host);
+        ownership.purchaseProperty("plains_2", host);
+        ownership.purchaseProperty("transport_1", host);
+        var manager = new GameSessionManager(players, economy, ownership, saved);
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+
+        assertTrue(manager.buildHouse(lobby.id(), host, "plains_1").successful());
+        assertEquals(PropertyDevelopmentManager.Outcome.EVEN_BUILDING_REQUIRED,
+                manager.buildHouse(lobby.id(), host, "plains_1").outcome());
+        assertTrue(manager.buildHouse(lobby.id(), host, "plains_2").successful());
+        assertTrue(manager.mortgageAsset(lobby.id(), host, "transport_1").successful());
+        assertTrue(manager.unmortgageAsset(lobby.id(), host, "transport_1").successful());
+    }
+
+    @Test
+    void tradeRequiresBuyerAcceptanceAndPendingOfferSurvivesRestartCodec() {
+        MineopolySavedData saved = new MineopolySavedData();
+        players.getPlayers().forEach(saved::savePlayer);
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        ownership.purchaseProperty("plains_1", host);
+        var manager = new GameSessionManager(players, economy, ownership, saved);
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.offerTrade(lobby.id(), host, guest, "plains_1", 100);
+
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        var restoredData = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        assertEquals(guest, restoredData.getGameSessions().get(0).pendingTrade().orElseThrow().buyerId());
+        OwnershipManager restoredOwnership = new OwnershipManager(players, restoredData);
+        restoredData.getOwnerships().forEach(restoredOwnership::restoreOwnership);
+        var restoredManager = new GameSessionManager(players,
+                new EconomyManager(players, restoredData), restoredOwnership, restoredData);
+        assertEquals(1, restoredManager.restore(restoredData.getGameSessions()));
+        assertThrows(IllegalStateException.class, () -> restoredManager.acceptTrade(lobby.id(), host));
+
+        var trade = restoredManager.acceptTrade(lobby.id(), guest);
+        assertTrue(trade.successful());
+        assertTrue(restoredOwnership.isOwnedBy("plains_1", guest));
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - 100,
+                new EconomyManager(players, restoredData).getBalance(guest).orElseThrow());
     }
 
     @Test
