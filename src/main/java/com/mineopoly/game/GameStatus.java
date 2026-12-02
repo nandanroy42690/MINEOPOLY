@@ -7,5 +7,7 @@ public enum GameStatus {
     WAITING,
     READY,
     IN_PROGRESS,
-    FINISHED
+    PAUSED,
+    FINISHED,
+    CANCELLED
 }

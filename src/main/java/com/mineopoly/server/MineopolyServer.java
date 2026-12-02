@@ -3,6 +3,7 @@ package com.mineopoly.server;
 import com.mineopoly.MINEOPOLY;
 import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.economy.EconomyManager;
+import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.ownership.PropertyOwnership;
 import com.mineopoly.player.MineopolyPlayer;
@@ -27,6 +28,9 @@ public final class MineopolyServer {
 
     private static final Map<MinecraftServer, EconomyManager>
             ECONOMY_MANAGERS = new WeakHashMap<>();
+
+    private static final Map<MinecraftServer, GameSessionManager>
+            GAME_SESSION_MANAGERS = new WeakHashMap<>();
 
     private MineopolyServer() {
     }
@@ -67,12 +71,15 @@ public final class MineopolyServer {
         // and saved data used by the rest of the server.
         EconomyManager economyManager =
                 new EconomyManager(playerManager, savedData);
+        GameSessionManager gameSessionManager =
+                new GameSessionManager(playerManager);
 
         synchronized (PLAYER_MANAGERS) {
             PLAYER_MANAGERS.put(server, playerManager);
             OWNERSHIP_MANAGERS.put(server, ownershipManager);
             SAVED_DATA.put(server, savedData);
             ECONOMY_MANAGERS.put(server, economyManager);
+            GAME_SESSION_MANAGERS.put(server, gameSessionManager);
         }
 
         MINEOPOLY.LOGGER.info(
@@ -115,6 +122,7 @@ public final class MineopolyServer {
             OWNERSHIP_MANAGERS.remove(server);
             SAVED_DATA.remove(server);
             ECONOMY_MANAGERS.remove(server);
+            GAME_SESSION_MANAGERS.remove(server);
         }
 
         MINEOPOLY.LOGGER.info(
@@ -185,6 +193,18 @@ public final class MineopolyServer {
                 );
             }
 
+            return manager;
+        }
+    }
+
+    public static GameSessionManager getGameSessionManager(
+            MinecraftServer server
+    ) {
+        synchronized (PLAYER_MANAGERS) {
+            GameSessionManager manager = GAME_SESSION_MANAGERS.get(server);
+            if (manager == null) {
+                throw new IllegalStateException("Game session manager is not initialized");
+            }
             return manager;
         }
     }
