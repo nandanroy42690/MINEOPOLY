@@ -18,6 +18,7 @@ import java.util.UUID;
 public final class TurnManager {
 
     private final List<UUID> playerOrder;
+    private final SpecialTileManager specialTileManager;
     private int currentPlayerIndex;
     private int consecutiveDoubles;
 
@@ -28,7 +29,14 @@ public final class TurnManager {
 
     /** Creates turns in the order of the supplied player IDs. */
     public TurnManager(List<UUID> playerIds) {
+        this(playerIds, new SpecialTileManager());
+    }
+
+    /** Creates turns with a configured special-tile rules manager. */
+    public TurnManager(List<UUID> playerIds, SpecialTileManager specialTileManager) {
         Objects.requireNonNull(playerIds, "Player list cannot be null");
+        this.specialTileManager = Objects.requireNonNull(
+                specialTileManager, "Special tile manager cannot be null");
         if (playerIds.isEmpty()) {
             throw new IllegalArgumentException("Player list cannot be empty");
         }
@@ -169,14 +177,17 @@ public final class TurnManager {
                     true, false, consecutiveDoubles, Optional.empty(), nextPlayerId);
         }
 
-        boolean extraTurnGranted = diceRoll.isDoubles();
-        consecutiveDoubles = extraTurnGranted ? consecutiveDoubles + 1 : 0;
+        consecutiveDoubles = diceRoll.isDoubles() ? consecutiveDoubles + 1 : 0;
         TurnMovementResult movement = moveCurrentPlayer(position, diceRoll.total(),
                 movementManager, economyManager, goSalary);
         PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
                 position, boardManager, propertyMapping, ownershipManager, economyManager);
-        SpecialTileManager.SpecialTileResult specialTile = new SpecialTileManager().resolve(
-                position, boardManager, economyManager, taxAmount);
+        SpecialTileManager.SpecialTileResult specialTile = specialTileManager.resolve(
+                position, boardManager, economyManager, goSalary, taxAmount);
+        if (specialTile.sentToJail()) {
+            consecutiveDoubles = 0;
+        }
+        boolean extraTurnGranted = diceRoll.isDoubles() && !specialTile.sentToJail();
         UUID nextPlayerId = extraTurnGranted ? activePlayerId : advanceTurn();
         return new TurnResult(activePlayerId, diceRoll, Optional.of(movement), landing,
                 specialTile.sentToJail(), extraTurnGranted, consecutiveDoubles,

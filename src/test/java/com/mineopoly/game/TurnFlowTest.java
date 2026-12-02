@@ -188,6 +188,41 @@ class TurnFlowTest {
     }
 
     @Test
+    void cardThatSendsPlayerToJailCancelsDoublesExtraTurn() {
+        UUID active = UUID.randomUUID();
+        UUID next = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        players.registerPlayer(next, "Next");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        int chanceIndex = board.getTiles().stream()
+                .filter(tile -> tile.type() == com.mineopoly.board.BoardTileType.CHANCE)
+                .findFirst().orElseThrow().index();
+        SpecialTileManager tiles = new SpecialTileManager(new ChanceCommunityManager(
+                List.of(new ChanceCommunityManager.Card(
+                        "Go to Jail", ChanceCommunityManager.Effect.GO_TO_JAIL, 0)),
+                List.of(new ChanceCommunityManager.Card(
+                        "Village grant", ChanceCommunityManager.Effect.COLLECT, 10))));
+        TurnManager turns = new TurnManager(List.of(active, next), tiles);
+        PlayerPosition position = new PlayerPosition(active);
+        position.setPositionIndex(chanceIndex - 2);
+
+        var result = turns.playTurn(position, new DiceManager(() -> 1),
+                new MovementManager(), economy, 200, 100, board, mapping, ownership);
+
+        assertTrue(result.diceRoll().isDoubles());
+        assertTrue(result.sentToJail());
+        assertFalse(result.extraTurnGranted());
+        assertEquals(0, result.consecutiveDoubles());
+        assertEquals(next, result.nextPlayerId());
+        assertEquals(next, turns.getCurrentPlayerId());
+    }
+
+    @Test
     void invalidActivePositionDoesNotRollOrAdvanceTurn() {
         UUID active = UUID.randomUUID();
         UUID other = UUID.randomUUID();

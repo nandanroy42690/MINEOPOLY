@@ -10,16 +10,30 @@ import java.util.Objects;
 
 /** Resolves special tiles whose effects are defined by the current game rules. */
 public final class SpecialTileManager {
+    private final ChanceCommunityManager cardManager;
+
+    public SpecialTileManager() {
+        this(new ChanceCommunityManager());
+    }
+
+    public SpecialTileManager(ChanceCommunityManager cardManager) {
+        this.cardManager = Objects.requireNonNull(cardManager, "Card manager cannot be null");
+    }
+
     /** Resolves the tile at the player's current position. */
     public SpecialTileResult resolve(
             PlayerPosition position,
             BoardManager boardManager,
             EconomyManager economyManager,
+            int goSalary,
             int taxAmount
     ) {
         Objects.requireNonNull(position, "Player position cannot be null");
         Objects.requireNonNull(boardManager, "Board manager cannot be null");
         Objects.requireNonNull(economyManager, "Economy manager cannot be null");
+        if (goSalary <= 0) {
+            throw new IllegalArgumentException("GO salary must be positive");
+        }
         if (taxAmount <= 0) {
             throw new IllegalArgumentException("Tax amount must be positive");
         }
@@ -41,6 +55,12 @@ public final class SpecialTileManager {
                         ? Outcome.TAX_PAID : Outcome.TAX_PAYMENT_FAILED,
                         transaction, false);
             }
+            case CHANCE, COMMUNITY -> {
+                ChanceCommunityManager.CardDrawResult card = cardManager.draw(
+                        position, boardManager, economyManager, goSalary);
+                yield new SpecialTileResult(tile.index(), tile.type(), Outcome.CARD_DRAWN,
+                        card.transaction(), card.sentToJail(), card);
+            }
             default -> result(tile, Outcome.NOT_HANDLED, null, false);
         };
     }
@@ -59,7 +79,8 @@ public final class SpecialTileManager {
             TransactionResult transaction,
             boolean sentToJail
     ) {
-        return new SpecialTileResult(tile.index(), tile.type(), outcome, transaction, sentToJail);
+        return new SpecialTileResult(tile.index(), tile.type(), outcome,
+                transaction, sentToJail, null);
     }
 
     public enum Outcome {
@@ -69,6 +90,7 @@ public final class SpecialTileManager {
         SENT_TO_JAIL,
         TAX_PAID,
         TAX_PAYMENT_FAILED,
+        CARD_DRAWN,
         NOT_HANDLED
     }
 
@@ -78,17 +100,27 @@ public final class SpecialTileManager {
             BoardTileType tileType,
             Outcome outcome,
             TransactionResult transaction,
-            boolean sentToJail
+            boolean sentToJail,
+            ChanceCommunityManager.CardDrawResult cardDraw
     ) {
         public SpecialTileResult {
             Objects.requireNonNull(tileType, "Tile type cannot be null");
             Objects.requireNonNull(outcome, "Outcome cannot be null");
             boolean taxOutcome = outcome == Outcome.TAX_PAID
                     || outcome == Outcome.TAX_PAYMENT_FAILED;
-            if (taxOutcome != (transaction != null)) {
+            if (taxOutcome && transaction == null) {
                 throw new IllegalArgumentException("Tax outcomes require a transaction result");
             }
-            if (sentToJail != (outcome == Outcome.SENT_TO_JAIL)) {
+            if ((outcome == Outcome.CARD_DRAWN) != (cardDraw != null)) {
+                throw new IllegalArgumentException("Card outcome requires a card draw result");
+            }
+            if (cardDraw != null && (cardDraw.deckType() != tileType
+                    || cardDraw.transaction() != transaction
+                    || cardDraw.sentToJail() != sentToJail)) {
+                throw new IllegalArgumentException("Card result does not match tile result");
+            }
+            if (sentToJail != (outcome == Outcome.SENT_TO_JAIL)
+                    && (outcome != Outcome.CARD_DRAWN || !sentToJail)) {
                 throw new IllegalArgumentException("Jail result flag does not match outcome");
             }
         }
