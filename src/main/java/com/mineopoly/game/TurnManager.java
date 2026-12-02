@@ -9,6 +9,7 @@ import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.SpecialPropertyBoardMapping;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -125,12 +126,24 @@ public final class TurnManager {
             OwnershipManager ownershipManager,
             EconomyManager economyManager
     ) {
+        return resolveCurrentPlayerLanding(position, boardManager, propertyMapping,
+                ownershipManager, economyManager, null);
+    }
+
+    public PropertyLandingManager.LandingResult resolveCurrentPlayerLanding(
+            PlayerPosition position,
+            BoardManager boardManager,
+            PropertyBoardMapping propertyMapping,
+            OwnershipManager ownershipManager,
+            EconomyManager economyManager,
+            PropertyDevelopmentManager developmentManager
+    ) {
         Objects.requireNonNull(position, "Player position cannot be null");
         if (!getCurrentPlayerId().equals(position.getPlayerId())) {
             throw new IllegalArgumentException("Position does not belong to the current player");
         }
         return new PropertyLandingManager(boardManager, propertyMapping,
-                ownershipManager, economyManager).resolve(position);
+                ownershipManager, economyManager, developmentManager).resolve(position);
     }
 
     /**
@@ -149,6 +162,24 @@ public final class TurnManager {
             PropertyBoardMapping propertyMapping,
             OwnershipManager ownershipManager
     ) {
+        return playTurn(position, diceManager, movementManager, economyManager,
+                goSalary, taxAmount, boardManager, propertyMapping, ownershipManager,
+                new PropertyDevelopmentManager(ownershipManager, economyManager));
+    }
+
+    /** Plays a turn using the persistent in-game property development state. */
+    public TurnResult playTurn(
+            PlayerPosition position,
+            DiceManager diceManager,
+            MovementManager movementManager,
+            EconomyManager economyManager,
+            int goSalary,
+            int taxAmount,
+            BoardManager boardManager,
+            PropertyBoardMapping propertyMapping,
+            OwnershipManager ownershipManager,
+            PropertyDevelopmentManager developmentManager
+    ) {
         Objects.requireNonNull(position, "Player position cannot be null");
         Objects.requireNonNull(diceManager, "Dice manager cannot be null");
         Objects.requireNonNull(movementManager, "Movement manager cannot be null");
@@ -156,6 +187,7 @@ public final class TurnManager {
         Objects.requireNonNull(boardManager, "Board manager cannot be null");
         Objects.requireNonNull(propertyMapping, "Property mapping cannot be null");
         Objects.requireNonNull(ownershipManager, "Ownership manager cannot be null");
+        Objects.requireNonNull(developmentManager, "Property development manager cannot be null");
         if (goSalary <= 0) {
             throw new IllegalArgumentException("GO salary must be positive");
         }
@@ -176,7 +208,8 @@ public final class TurnManager {
             position.setPositionIndex(jailTileIndex);
             consecutiveDoubles = 0;
             PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
-                    position, boardManager, propertyMapping, ownershipManager, economyManager);
+                    position, boardManager, propertyMapping, ownershipManager, economyManager,
+                    developmentManager);
             SpecialPropertyLandingManager.Result specialProperty =
                     specialPropertyLandingManager.resolve(position, diceRoll.total(),
                             boardManager, specialPropertyMapping, ownershipManager, economyManager);
@@ -190,7 +223,8 @@ public final class TurnManager {
         TurnMovementResult movement = moveCurrentPlayer(position, diceRoll.total(),
                 movementManager, economyManager, goSalary);
         PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
-                position, boardManager, propertyMapping, ownershipManager, economyManager);
+                position, boardManager, propertyMapping, ownershipManager, economyManager,
+                developmentManager);
         SpecialPropertyLandingManager.Result specialProperty =
                 specialPropertyLandingManager.resolve(position, diceRoll.total(),
                         boardManager, specialPropertyMapping, ownershipManager, economyManager);
@@ -198,7 +232,8 @@ public final class TurnManager {
                 position, boardManager, economyManager, goSalary, taxAmount);
         if (specialTile.outcome() == SpecialTileManager.Outcome.NETHER_PORTAL) {
             landing = resolveCurrentPlayerLanding(
-                    position, boardManager, propertyMapping, ownershipManager, economyManager);
+                    position, boardManager, propertyMapping, ownershipManager, economyManager,
+                    developmentManager);
             specialProperty = specialPropertyLandingManager.resolve(position, diceRoll.total(),
                     boardManager, specialPropertyMapping, ownershipManager, economyManager);
         }

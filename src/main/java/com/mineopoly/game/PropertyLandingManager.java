@@ -9,6 +9,7 @@ import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.player.PlayerPosition;
 import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.PropertyDefinition;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,7 @@ public final class PropertyLandingManager {
     private final PropertyBoardMapping propertyMapping;
     private final OwnershipManager ownershipManager;
     private final EconomyManager economyManager;
+    private final PropertyDevelopmentManager developmentManager;
 
     public PropertyLandingManager(
             BoardManager boardManager,
@@ -26,10 +28,21 @@ public final class PropertyLandingManager {
             OwnershipManager ownershipManager,
             EconomyManager economyManager
     ) {
+        this(boardManager, propertyMapping, ownershipManager, economyManager, null);
+    }
+
+    public PropertyLandingManager(
+            BoardManager boardManager,
+            PropertyBoardMapping propertyMapping,
+            OwnershipManager ownershipManager,
+            EconomyManager economyManager,
+            PropertyDevelopmentManager developmentManager
+    ) {
         this.boardManager = Objects.requireNonNull(boardManager, "Board manager cannot be null");
         this.propertyMapping = Objects.requireNonNull(propertyMapping, "Property mapping cannot be null");
         this.ownershipManager = Objects.requireNonNull(ownershipManager, "Ownership manager cannot be null");
         this.economyManager = Objects.requireNonNull(economyManager, "Economy manager cannot be null");
+        this.developmentManager = developmentManager;
     }
 
     /** Resolves the property at a player's current board position. */
@@ -52,8 +65,10 @@ public final class PropertyLandingManager {
             return new LandingResult(Outcome.OWNED_BY_VISITOR, property, ownerId, null);
         }
 
+        int rent = developmentManager == null
+                ? property.baseRent() : developmentManager.getRent(property.id());
         TransactionResult transaction = economyManager.transfer(
-                position.getPlayerId(), ownerId, property.baseRent());
+                position.getPlayerId(), ownerId, rent);
         return new LandingResult(transaction.successful()
                 ? Outcome.RENT_PAID : Outcome.PAYMENT_FAILED,
                 property, ownerId, transaction);

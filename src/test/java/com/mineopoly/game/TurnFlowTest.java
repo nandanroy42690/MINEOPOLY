@@ -292,6 +292,39 @@ class TurnFlowTest {
     }
 
     @Test
+    void fullTurnUsesPersistentPropertyDevelopmentRent() {
+        UUID visitor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(visitor, "Visitor");
+        players.registerPlayer(owner, "Owner");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        ownership.purchaseProperty("desert_1", owner);
+        ownership.purchaseProperty("desert_2", owner);
+        ownership.purchaseProperty("desert_3", owner);
+        var development = new com.mineopoly.property.PropertyDevelopmentManager(ownership, economy);
+        development.buildHouse("desert_1", owner);
+        development.buildHouse("desert_2", owner);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping propertyMapping = PropertyBoardMapping.create(board);
+        int desertOneTile = propertyMapping.getAllMappings().entrySet().stream()
+                .filter(entry -> entry.getValue().id().equals("desert_1"))
+                .findFirst().orElseThrow().getKey();
+        TurnManager turns = new TurnManager(List.of(visitor, owner));
+        PlayerPosition position = new PlayerPosition(visitor);
+        position.setPositionIndex(desertOneTile - 2);
+
+        var result = turns.playTurn(position, new DiceManager(() -> 1),
+                new MovementManager(), economy, 200, 100, board, propertyMapping,
+                ownership, development);
+
+        assertEquals(desertOneTile, position.getPositionIndex());
+        assertEquals(75, result.landing().transaction().amount());
+    }
+
+    @Test
     void invalidActivePositionDoesNotRollOrAdvanceTurn() {
         UUID active = UUID.randomUUID();
         UUID other = UUID.randomUUID();
