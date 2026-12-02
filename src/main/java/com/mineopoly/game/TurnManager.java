@@ -14,12 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /** Maintains turn order and exposes dice and movement operations for the active player. */
 public final class TurnManager {
 
     private final List<UUID> playerOrder;
+    private final Set<UUID> eliminatedPlayers = new HashSet<>();
     private final SpecialTileManager specialTileManager;
     private final SpecialPropertyLandingManager specialPropertyLandingManager =
             new SpecialPropertyLandingManager();
@@ -61,7 +64,44 @@ public final class TurnManager {
 
     /** Returns the player whose turn is currently active. */
     public UUID getCurrentPlayerId() {
+        if (eliminatedPlayers.size() == playerOrder.size()) {
+            throw new IllegalStateException("No active players remain");
+        }
         return playerOrder.get(currentPlayerIndex);
+    }
+
+    public List<UUID> getActivePlayerIds() {
+        return playerOrder.stream().filter(id -> !eliminatedPlayers.contains(id)).toList();
+    }
+
+    public boolean isEliminated(UUID playerId) {
+        return eliminatedPlayers.contains(playerId);
+    }
+
+    /** Removes a player and selects the next active player if needed. */
+    public Optional<UUID> eliminatePlayer(UUID playerId) {
+        Objects.requireNonNull(playerId, "Player ID cannot be null");
+        int eliminatedIndex = playerOrder.indexOf(playerId);
+        if (eliminatedIndex < 0 || !eliminatedPlayers.add(playerId)) {
+            return Optional.empty();
+        }
+        if (eliminatedPlayers.size() == playerOrder.size()) {
+            return Optional.empty();
+        }
+        if (eliminatedIndex == currentPlayerIndex) {
+            currentPlayerIndex = findNextActiveIndex(eliminatedIndex);
+        }
+        return Optional.of(getCurrentPlayerId());
+    }
+
+    private int findNextActiveIndex(int fromIndex) {
+        for (int step = 1; step <= playerOrder.size(); step++) {
+            int index = (fromIndex + step) % playerOrder.size();
+            if (!eliminatedPlayers.contains(playerOrder.get(index))) {
+                return index;
+            }
+        }
+        throw new IllegalStateException("No active players remain");
     }
 
     /** Returns the active player's consecutive doubles count (0 through 2). */
@@ -315,7 +355,10 @@ public final class TurnManager {
     /** Advances to the next player, wrapping to the first player after the last. */
     public UUID advanceTurn() {
         consecutiveDoubles = 0;
-        currentPlayerIndex = (currentPlayerIndex + 1) % playerOrder.size();
+        if (getActivePlayerIds().size() <= 1) {
+            return getCurrentPlayerId();
+        }
+        currentPlayerIndex = findNextActiveIndex(currentPlayerIndex);
         return getCurrentPlayerId();
     }
 }

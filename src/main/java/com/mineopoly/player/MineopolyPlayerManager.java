@@ -123,6 +123,12 @@ public class MineopolyPlayerManager {
         return players.containsKey(playerId);
     }
 
+    /** Removes a player from the current game and frees their color. */
+    public Optional<MineopolyPlayer> removePlayer(UUID playerId) {
+        Objects.requireNonNull(playerId, "Player UUID cannot be null");
+        return Optional.ofNullable(players.remove(playerId));
+    }
+
     public Collection<MineopolyPlayer> getPlayers() {
         return Collections.unmodifiableCollection(
                 new ArrayList<>(players.values())

@@ -147,6 +147,12 @@ public final class MineopolySavedData extends SavedData {
         return Optional.ofNullable(players.get(playerId));
     }
 
+    public void removePlayer(UUID playerId) {
+        if (players.remove(playerId) != null) {
+            setDirty();
+        }
+    }
+
     public List<MineopolyPlayer> getPlayers() {
         return List.copyOf(players.values());
     }

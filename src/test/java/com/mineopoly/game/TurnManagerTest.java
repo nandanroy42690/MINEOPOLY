@@ -43,6 +43,43 @@ class TurnManagerTest {
     }
 
     @Test
+    void eliminationMovesCurrentTurnAndSkipsEliminatedPlayers() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        TurnManager turns = new TurnManager(List.of(first, second, third));
+
+        assertEquals(second, turns.eliminatePlayer(first).orElseThrow());
+        assertTrue(turns.isEliminated(first));
+        assertEquals(List.of(second, third), turns.getActivePlayerIds());
+        assertEquals(third, turns.advanceTurn());
+        assertEquals(second, turns.advanceTurn());
+
+        assertEquals(second, turns.eliminatePlayer(third).orElseThrow());
+        assertEquals(second, turns.advanceTurn());
+    }
+
+    @Test
+    void eliminatingLastPlayerLeavesNoCurrentPlayer() {
+        UUID only = UUID.randomUUID();
+        TurnManager turns = new TurnManager(List.of(only));
+
+        assertTrue(turns.eliminatePlayer(only).isEmpty());
+        assertTrue(turns.getActivePlayerIds().isEmpty());
+        assertThrows(IllegalStateException.class, turns::getCurrentPlayerId);
+    }
+
+    @Test
+    void cannotEliminatePlayerOutsideTurnOrderOrTwice() {
+        UUID only = UUID.randomUUID();
+        TurnManager turns = new TurnManager(List.of(only));
+
+        assertTrue(turns.eliminatePlayer(UUID.randomUUID()).isEmpty());
+        assertTrue(turns.eliminatePlayer(only).isEmpty());
+        assertTrue(turns.eliminatePlayer(only).isEmpty());
+    }
+
+    @Test
     void rollsDiceAndMovesTheActivePlayersPosition() {
         UUID active = UUID.randomUUID();
         TurnManager turns = new TurnManager(List.of(active));

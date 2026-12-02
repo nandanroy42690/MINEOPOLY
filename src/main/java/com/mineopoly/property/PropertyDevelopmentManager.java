@@ -195,6 +195,19 @@ public final class PropertyDevelopmentManager {
                 .anyMatch(groupProperty -> level(groupProperty.id()) > 0);
     }
 
+    public synchronized boolean hasBuildingsOwnedBy(UUID playerId) {
+        return PropertyRegistry.getAll().stream()
+                .filter(property -> ownershipManager.isOwnedBy(property.id(), playerId))
+                .anyMatch(property -> level(property.id()) > 0);
+    }
+
+    /** Clears local development and mortgage state after an asset returns to the bank. */
+    public synchronized void clearAssetState(String propertyId) {
+        PurchasableRegistry.getById(propertyId);
+        buildingLevels.remove(propertyId);
+        mortgages.remove(propertyId);
+    }
+
     /** Returns base rent, doubled for a complete unimproved color set. */
     public synchronized int getRent(String propertyId) {
         PropertyDefinition property = PropertyRegistry.getById(propertyId);
