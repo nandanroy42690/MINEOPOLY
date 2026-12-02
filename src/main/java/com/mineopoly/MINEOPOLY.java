@@ -1,6 +1,7 @@
 package com.mineopoly;
 
 import com.mineopoly.command.MineopolyCommands;
+import com.mineopoly.command.MineopolyGameCommands;
 import com.mineopoly.game.GameManager;
 import com.mineopoly.server.MineopolyServer;
 import com.mineopoly.server.MineopolyPlayerEvents;
@@ -25,6 +26,7 @@ public class MINEOPOLY implements ModInitializer {
 
         GameManager.initialize();
 		MineopolyCommands.register();
+		MineopolyGameCommands.register();
 		MineopolyServer.registerEvents();
 		MineopolyPlayerEvents.registerEvents();
 
