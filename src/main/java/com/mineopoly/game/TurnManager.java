@@ -133,6 +133,7 @@ public final class TurnManager {
             MovementManager movementManager,
             EconomyManager economyManager,
             int goSalary,
+            int taxAmount,
             BoardManager boardManager,
             PropertyBoardMapping propertyMapping,
             OwnershipManager ownershipManager
@@ -146,6 +147,9 @@ public final class TurnManager {
         Objects.requireNonNull(ownershipManager, "Ownership manager cannot be null");
         if (goSalary <= 0) {
             throw new IllegalArgumentException("GO salary must be positive");
+        }
+        if (taxAmount <= 0) {
+            throw new IllegalArgumentException("Tax amount must be positive");
         }
 
         UUID activePlayerId = getCurrentPlayerId();
@@ -162,7 +166,7 @@ public final class TurnManager {
                     position, boardManager, propertyMapping, ownershipManager, economyManager);
             UUID nextPlayerId = advanceTurn();
             return new TurnResult(activePlayerId, diceRoll, Optional.empty(), landing,
-                    true, false, consecutiveDoubles, nextPlayerId);
+                    true, false, consecutiveDoubles, Optional.empty(), nextPlayerId);
         }
 
         boolean extraTurnGranted = diceRoll.isDoubles();
@@ -171,9 +175,12 @@ public final class TurnManager {
                 movementManager, economyManager, goSalary);
         PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
                 position, boardManager, propertyMapping, ownershipManager, economyManager);
+        SpecialTileManager.SpecialTileResult specialTile = new SpecialTileManager().resolve(
+                position, boardManager, economyManager, taxAmount);
         UUID nextPlayerId = extraTurnGranted ? activePlayerId : advanceTurn();
         return new TurnResult(activePlayerId, diceRoll, Optional.of(movement), landing,
-                false, extraTurnGranted, consecutiveDoubles, nextPlayerId);
+                specialTile.sentToJail(), extraTurnGranted, consecutiveDoubles,
+                Optional.of(specialTile), nextPlayerId);
     }
 
     private static int findJailTileIndex(BoardManager boardManager) {
@@ -193,6 +200,7 @@ public final class TurnManager {
             boolean sentToJail,
             boolean extraTurnGranted,
             int consecutiveDoubles,
+            Optional<SpecialTileManager.SpecialTileResult> specialTile,
             UUID nextPlayerId
     ) {
         public TurnResult {
@@ -200,12 +208,18 @@ public final class TurnManager {
             Objects.requireNonNull(diceRoll, "Dice roll cannot be null");
             Objects.requireNonNull(movement, "Movement result cannot be null");
             Objects.requireNonNull(landing, "Landing result cannot be null");
+            Objects.requireNonNull(specialTile, "Special tile result cannot be null");
             Objects.requireNonNull(nextPlayerId, "Next player cannot be null");
             if (consecutiveDoubles < 0 || consecutiveDoubles > 2) {
                 throw new IllegalArgumentException("Consecutive doubles must be between 0 and 2");
             }
-            if (sentToJail == movement.isPresent() || (sentToJail && extraTurnGranted)) {
+            if (movement.isEmpty() && (!sentToJail || specialTile.isPresent())
+                    || (sentToJail && extraTurnGranted)) {
                 throw new IllegalArgumentException("Jail turns cannot include normal movement or an extra roll");
+            }
+            if (specialTile.map(SpecialTileManager.SpecialTileResult::sentToJail).orElse(false)
+                    != (sentToJail && movement.isPresent())) {
+                throw new IllegalArgumentException("Jail result does not match the special tile action");
             }
             if (extraTurnGranted != diceRoll.isDoubles() && !sentToJail) {
                 throw new IllegalArgumentException("Only doubles grant an extra turn");

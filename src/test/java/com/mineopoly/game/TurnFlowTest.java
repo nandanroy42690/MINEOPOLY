@@ -39,7 +39,7 @@ class TurnFlowTest {
         DiceManager dice = new DiceManager(() -> die.incrementAndGet() == 1 ? 1 : 2);
 
         TurnManager.TurnResult result = turns.playTurn(position, dice,
-                new MovementManager(), economy, 200, board, mapping, ownership);
+                new MovementManager(), economy, 200, 100, board, mapping, ownership);
 
         assertEquals(visitor, result.playerId());
         assertEquals(3, result.diceRoll().total());
@@ -69,12 +69,14 @@ class TurnFlowTest {
         position.setPositionIndex(BoardConfig.PERIMETER_SIZE - 2);
 
         var result = turns.playTurn(position, new DiceManager(() -> 1),
-                new MovementManager(), economy, 200, board, mapping, ownership);
+                new MovementManager(), economy, 200, 100, board, mapping, ownership);
 
         assertEquals(0, position.getPositionIndex());
         assertTrue(result.movement().orElseThrow().movement().landedOnGo());
         assertTrue(result.movement().orElseThrow().goSalaryTransaction().successful());
         assertEquals(PropertyLandingManager.Outcome.NOT_PROPERTY, result.landing().outcome());
+        assertEquals(SpecialTileManager.Outcome.GO,
+                result.specialTile().orElseThrow().outcome());
         assertEquals(MineopolyPlayer.STARTING_BALANCE + 200,
                 economy.getBalance(active).orElseThrow());
         assertEquals(active, result.nextPlayerId());
@@ -99,20 +101,20 @@ class TurnFlowTest {
         DiceManager dice = new DiceManager(() -> values[die.getAndIncrement()]);
 
         var first = turns.playTurn(position, dice, new MovementManager(), economy,
-                200, board, mapping, ownership);
+                200, 100, board, mapping, ownership);
         assertTrue(first.extraTurnGranted());
         assertEquals(1, first.consecutiveDoubles());
         assertEquals(active, first.nextPlayerId());
         assertEquals(active, turns.getCurrentPlayerId());
 
         var second = turns.playTurn(position, dice, new MovementManager(), economy,
-                200, board, mapping, ownership);
+                200, 100, board, mapping, ownership);
         assertTrue(second.extraTurnGranted());
         assertEquals(2, second.consecutiveDoubles());
         assertEquals(active, second.nextPlayerId());
 
         var third = turns.playTurn(position, dice, new MovementManager(), economy,
-                200, board, mapping, ownership);
+                200, 100, board, mapping, ownership);
         int jailIndex = board.getTiles().stream()
                 .filter(tile -> tile.type() == com.mineopoly.board.BoardTileType.JAIL)
                 .findFirst().orElseThrow().index();
@@ -145,16 +147,44 @@ class TurnFlowTest {
         DiceManager dice = new DiceManager(() -> values[die.getAndIncrement()]);
 
         var first = turns.playTurn(position, dice, new MovementManager(), economy,
-                200, board, mapping, ownership);
+                200, 100, board, mapping, ownership);
         assertTrue(first.extraTurnGranted());
         assertEquals(1, turns.getConsecutiveDoubles());
 
         var second = turns.playTurn(position, dice, new MovementManager(), economy,
-                200, board, mapping, ownership);
+                200, 100, board, mapping, ownership);
         assertFalse(second.extraTurnGranted());
         assertEquals(0, turns.getConsecutiveDoubles());
         assertEquals(next, second.nextPlayerId());
         assertEquals(next, turns.getCurrentPlayerId());
+    }
+
+    @Test
+    void fullTurnResolvesConfiguredTaxAfterMovement() {
+        UUID active = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        int taxIndex = board.getTiles().stream()
+                .filter(tile -> tile.type() == com.mineopoly.board.BoardTileType.TAX)
+                .findFirst().orElseThrow().index();
+        TurnManager turns = new TurnManager(List.of(active));
+        PlayerPosition position = new PlayerPosition(active);
+        position.setPositionIndex(taxIndex - 2);
+
+        var result = turns.playTurn(position, new DiceManager(() -> 1),
+                new MovementManager(), economy, 200, 125, board, mapping, ownership);
+
+        assertEquals(taxIndex, position.getPositionIndex());
+        assertEquals(SpecialTileManager.Outcome.TAX_PAID,
+                result.specialTile().orElseThrow().outcome());
+        assertEquals(125, result.specialTile().orElseThrow().transaction().amount());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - 125,
+                economy.getBalance(active).orElseThrow());
     }
 
     @Test
@@ -171,7 +201,7 @@ class TurnFlowTest {
 
         assertThrows(IllegalArgumentException.class, () -> turns.playTurn(
                 new PlayerPosition(other), new DiceManager(calls::incrementAndGet),
-                new MovementManager(), new EconomyManager(players, saved), 200,
+                new MovementManager(), new EconomyManager(players, saved), 200, 100,
                 board, PropertyBoardMapping.create(board), new OwnershipManager(players, saved)));
 
         assertEquals(0, calls.get());
