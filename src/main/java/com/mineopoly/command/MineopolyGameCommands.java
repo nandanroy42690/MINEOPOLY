@@ -21,7 +21,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|start|roll|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|status|start|roll|sellbuilding|mortgage|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -108,6 +108,14 @@ public final class MineopolyGameCommands {
                                         return 0;
                                     }
                                 }))
+                                .then(Commands.literal("sellbuilding")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .executes(context -> assetAction(context, false))))
+                                .then(Commands.literal("mortgage")
+                                        .then(Commands.argument("property", StringArgumentType.word())
+                                                .executes(context -> assetAction(context, true))))
+                                .then(Commands.literal("settle").executes(context -> debtAction(context, false)))
+                                .then(Commands.literal("bankrupt").executes(context -> debtAction(context, true)))
                                 .then(Commands.literal("cancel").executes(context -> hostAction(context,
                                         GameSessionManager::cancel)))
                                 .then(Commands.literal("leave").executes(context -> {
@@ -161,6 +169,70 @@ public final class MineopolyGameCommands {
             source.sendFailure(Component.literal(exception.getMessage()));
             return 0;
         }
+    }
+
+    private static int assetAction(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
+            boolean mortgage
+    ) {
+        var source = context.getSource();
+        try {
+            UUID playerId = source.getPlayerOrException().getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(playerId)
+                    .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            String propertyId = StringArgumentType.getString(context, "property");
+            var result = mortgage
+                    ? manager.mortgageAsset(session.id(), playerId, propertyId)
+                    : manager.sellBuilding(session.id(), playerId, propertyId);
+            if (!result.successful()) {
+                source.sendFailure(Component.literal(result.outcome().toString()));
+                return 0;
+            }
+            source.sendSuccess(() -> Component.literal(result.outcome() + " | " + result.propertyId()
+                    + " | balance: " + managerBalance(source, playerId))
+                    .withStyle(ChatFormatting.GREEN), false);
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int debtAction(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
+            boolean bankrupt
+    ) {
+        var source = context.getSource();
+        try {
+            UUID playerId = source.getPlayerOrException().getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(playerId)
+                    .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            if (bankrupt) {
+                var result = manager.declareBankruptcy(session.id(), playerId);
+                if (!result.successful()) {
+                    source.sendFailure(Component.literal(result.message()));
+                    return 0;
+                }
+                source.sendSuccess(() -> Component.literal(result.message()), false);
+            } else {
+                var result = manager.settleDebt(session.id(), playerId);
+                if (!result.successful()) {
+                    source.sendFailure(Component.literal(result.message()));
+                    return 0;
+                }
+                source.sendSuccess(() -> Component.literal("Debt paid: " + result.amount()), false);
+            }
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int managerBalance(net.minecraft.commands.CommandSourceStack source, UUID playerId) {
+        return MineopolyServer.getEconomyManager(source.getServer()).getBalance(playerId).orElse(0);
     }
 
     private static GameSessionManager manager(net.minecraft.commands.CommandSourceStack source) {

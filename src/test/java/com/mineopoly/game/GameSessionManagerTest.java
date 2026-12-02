@@ -166,4 +166,67 @@ class GameSessionManagerTest {
         assertThrows(IllegalStateException.class, () -> restartedServer.playTurn(lobby.id(), guest));
         assertEquals(GameStatus.IN_PROGRESS, restartedServer.resume(lobby.id(), host).status());
     }
+
+    @Test
+    void unpaidRentBlocksTurnsUntilDebtorRaisesCashAndSettles() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        players.updateBalance(host, 0);
+        saved.savePlayer(players.getPlayer(host).orElseThrow());
+        BoardManager board = new BoardManager();
+        String propertyId = PropertyBoardMapping.create(board).getPropertyForTile(5).id();
+        ownership.purchaseProperty(propertyId, guest);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+
+        var turn = manager.playTurn(lobby.id(), host);
+        assertEquals(PropertyLandingManager.Outcome.PAYMENT_FAILED, turn.landing().outcome());
+        var debt = manager.getPendingDebt(lobby.id()).orElseThrow();
+        assertEquals(host, debt.debtorId());
+        assertEquals(guest, debt.creditorId());
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        var decoded = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        assertEquals(debt, decoded.getGameSessions().get(0).pendingDebt().orElseThrow());
+        assertThrows(IllegalStateException.class, () -> manager.playTurn(lobby.id(), guest));
+
+        assertTrue(economy.deposit(host, debt.amount()).successful());
+        assertTrue(manager.settleDebt(lobby.id(), host).successful());
+        assertTrue(manager.getPendingDebt(lobby.id()).isEmpty());
+        assertEquals(debt.amount(), economy.getBalance(guest).orElseThrow()
+                - MineopolyPlayer.STARTING_BALANCE);
+    }
+
+    @Test
+    void pendingRentCanDeclareBankruptcyAndFinishForSoleSurvivor() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        players.updateBalance(host, 0);
+        saved.savePlayer(players.getPlayer(host).orElseThrow());
+        BoardManager board = new BoardManager();
+        String propertyId = PropertyBoardMapping.create(board).getPropertyForTile(5).id();
+        ownership.purchaseProperty(propertyId, guest);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+
+        var result = manager.declareBankruptcy(lobby.id(), host);
+
+        assertTrue(result.successful());
+        assertFalse(players.isRegistered(host));
+        assertTrue(ownership.isOwnedBy(propertyId, guest));
+        var finished = manager.get(lobby.id()).orElseThrow();
+        assertEquals(GameStatus.FINISHED, finished.status());
+        assertEquals(guest, finished.winnerId());
+        assertTrue(finished.playerPositions().containsKey(guest));
+    }
 }
