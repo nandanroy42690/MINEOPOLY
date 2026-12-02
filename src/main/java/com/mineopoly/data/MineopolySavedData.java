@@ -1,0 +1,185 @@
+package com.mineopoly.data;
+
+import com.mineopoly.game.GameStatus;
+import com.mineopoly.ownership.PropertyOwnership;
+import com.mineopoly.player.MineopolyPlayer;
+import com.mineopoly.player.PlayerColor;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Stores persistent MINEOPOLY game data.
+ *
+ * Data is saved globally with the Minecraft server world.
+ */
+public final class MineopolySavedData extends SavedData {
+
+    private static final Codec<UUID> UUID_CODEC =
+            Codec.STRING.xmap(UUID::fromString, UUID::toString);
+
+    private static final Codec<PlayerColor> PLAYER_COLOR_CODEC =
+            Codec.STRING.xmap(PlayerColor::valueOf, PlayerColor::name);
+
+    private static final Codec<GameStatus> GAME_STATUS_CODEC =
+            Codec.STRING.xmap(GameStatus::valueOf, GameStatus::name);
+
+    private static final Codec<MineopolyPlayer> PLAYER_CODEC =
+        RecordCodecBuilder.create(instance -> instance.group(
+                UUID_CODEC.fieldOf("player_id")
+                        .forGetter(MineopolyPlayer::playerId),
+
+                Codec.STRING.fieldOf("username")
+                        .forGetter(MineopolyPlayer::username),
+
+                PLAYER_COLOR_CODEC.fieldOf("color")
+                        .forGetter(MineopolyPlayer::color),
+
+                Codec.INT.optionalFieldOf(
+                        "balance",
+                        MineopolyPlayer.STARTING_BALANCE
+                ).forGetter(MineopolyPlayer::balance)
+
+        ).apply(instance, MineopolyPlayer::new));
+
+    private static final Codec<PropertyOwnership> OWNERSHIP_CODEC =
+            RecordCodecBuilder.create(instance -> instance.group(
+                    Codec.STRING.fieldOf("property_id")
+                            .forGetter(PropertyOwnership::propertyId),
+
+                    UUID_CODEC.fieldOf("owner_id")
+                            .forGetter(PropertyOwnership::ownerId)
+            ).apply(instance, PropertyOwnership::new));
+
+    public static final Codec<MineopolySavedData> CODEC =
+            RecordCodecBuilder.create(instance -> instance.group(
+
+                    Codec.list(PLAYER_CODEC)
+                            .optionalFieldOf("players", List.of())
+                            .forGetter(data ->
+                                    new ArrayList<>(data.players.values())),
+
+                    Codec.list(OWNERSHIP_CODEC)
+                            .optionalFieldOf("ownerships", List.of())
+                            .forGetter(data ->
+                                    new ArrayList<>(data.ownerships.values())),
+
+                    GAME_STATUS_CODEC
+                            .optionalFieldOf(
+                                    "game_status",
+                                    GameStatus.WAITING
+                            )
+                            .forGetter(data -> data.gameStatus)
+
+            ).apply(instance, MineopolySavedData::new));
+
+    public static final SavedDataType<MineopolySavedData> TYPE =
+            new SavedDataType<>(
+                    "mineopoly",
+                    MineopolySavedData::new,
+                    CODEC,
+                    null
+            );
+
+    private final Map<UUID, MineopolyPlayer> players =
+            new LinkedHashMap<>();
+
+    private final Map<String, PropertyOwnership> ownerships =
+            new LinkedHashMap<>();
+
+    private GameStatus gameStatus = GameStatus.WAITING;
+
+    /**
+     * Creates fresh saved data.
+     */
+    public MineopolySavedData() {
+    }
+
+    /**
+     * Creates saved data from decoded values.
+     */
+    private MineopolySavedData(
+            List<MineopolyPlayer> players,
+            List<PropertyOwnership> ownerships,
+            GameStatus gameStatus
+    ) {
+        for (MineopolyPlayer player : players) {
+            this.players.put(player.playerId(), player);
+        }
+
+        for (PropertyOwnership ownership : ownerships) {
+            this.ownerships.put(
+                    ownership.propertyId(),
+                    ownership
+            );
+        }
+
+        this.gameStatus = gameStatus;
+    }
+
+    /**
+     * Retrieves or creates MINEOPOLY saved data.
+     */
+    public static MineopolySavedData get(MinecraftServer server) {
+        return server.overworld()
+                .getDataStorage()
+                .computeIfAbsent(TYPE);
+    }
+
+    // Player data
+
+    public void savePlayer(MineopolyPlayer player) {
+        players.put(player.playerId(), player);
+        setDirty();
+    }
+
+    public Optional<MineopolyPlayer> getPlayer(UUID playerId) {
+        return Optional.ofNullable(players.get(playerId));
+    }
+
+    public List<MineopolyPlayer> getPlayers() {
+        return List.copyOf(players.values());
+    }
+
+    // Property ownership data
+
+    public void saveOwnership(PropertyOwnership ownership) {
+        ownerships.put(ownership.propertyId(), ownership);
+        setDirty();
+    }
+
+    public void removeOwnership(String propertyId) {
+        if (ownerships.remove(propertyId) != null) {
+            setDirty();
+        }
+    }
+
+    public Optional<PropertyOwnership> getOwnership(String propertyId) {
+        return Optional.ofNullable(ownerships.get(propertyId));
+    }
+
+    public List<PropertyOwnership> getOwnerships() {
+        return List.copyOf(ownerships.values());
+    }
+
+    // Game status
+
+    public GameStatus getGameStatus() {
+        return gameStatus;
+    }
+
+    public void setGameStatus(GameStatus gameStatus) {
+        this.gameStatus = gameStatus;
+        setDirty();
+    }
+}

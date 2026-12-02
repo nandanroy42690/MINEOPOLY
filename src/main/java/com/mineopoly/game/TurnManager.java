@@ -1,0 +1,238 @@
+package com.mineopoly.game;
+
+import com.mineopoly.player.MineopolyPlayer;
+import com.mineopoly.player.MineopolyPlayerManager;
+import com.mineopoly.player.PlayerPosition;
+import com.mineopoly.board.BoardManager;
+import com.mineopoly.board.BoardTileType;
+import com.mineopoly.economy.EconomyManager;
+import com.mineopoly.ownership.OwnershipManager;
+import com.mineopoly.property.PropertyBoardMapping;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Maintains turn order and exposes dice and movement operations for the active player. */
+public final class TurnManager {
+
+    private final List<UUID> playerOrder;
+    private int currentPlayerIndex;
+    private int consecutiveDoubles;
+
+    /** Creates turns in the registration order of the supplied players. */
+    public TurnManager(MineopolyPlayerManager playerManager) {
+        this(registeredPlayerIds(playerManager));
+    }
+
+    /** Creates turns in the order of the supplied player IDs. */
+    public TurnManager(List<UUID> playerIds) {
+        Objects.requireNonNull(playerIds, "Player list cannot be null");
+        if (playerIds.isEmpty()) {
+            throw new IllegalArgumentException("Player list cannot be empty");
+        }
+        ArrayList<UUID> copy = new ArrayList<>(playerIds.size());
+        for (UUID playerId : playerIds) {
+            copy.add(Objects.requireNonNull(playerId, "Player ID cannot be null"));
+        }
+        if (copy.stream().distinct().count() != copy.size()) {
+            throw new IllegalArgumentException("Player IDs must be unique");
+        }
+        this.playerOrder = List.copyOf(copy);
+    }
+
+    private static List<UUID> registeredPlayerIds(MineopolyPlayerManager playerManager) {
+        Objects.requireNonNull(playerManager, "Player manager cannot be null");
+        return playerManager.getPlayers().stream().map(MineopolyPlayer::playerId).toList();
+    }
+
+    /** Returns the player whose turn is currently active. */
+    public UUID getCurrentPlayerId() {
+        return playerOrder.get(currentPlayerIndex);
+    }
+
+    /** Returns the active player's consecutive doubles count (0 through 2). */
+    public int getConsecutiveDoubles() {
+        return consecutiveDoubles;
+    }
+
+    /** Returns the immutable turn order. */
+    public List<UUID> getPlayerOrder() {
+        return playerOrder;
+    }
+
+    /** Rolls both dice for the active player's turn. */
+    public DiceManager.DiceRoll roll(DiceManager diceManager) {
+        return Objects.requireNonNull(diceManager, "Dice manager cannot be null").roll();
+    }
+
+    /** Moves the active player after checking that the supplied position belongs to them. */
+    public MovementManager.MovementResult moveCurrentPlayer(
+            PlayerPosition position,
+            int distance,
+            MovementManager movementManager
+    ) {
+        Objects.requireNonNull(position, "Player position cannot be null");
+        Objects.requireNonNull(movementManager, "Movement manager cannot be null");
+        if (!getCurrentPlayerId().equals(position.getPlayerId())) {
+            throw new IllegalArgumentException("Position does not belong to the current player");
+        }
+        return movementManager.move(position, distance);
+    }
+
+    /**
+     * Moves the active player and pays the configured GO salary when the move
+     * passes or lands on GO. The salary must be positive.
+     */
+    public TurnMovementResult moveCurrentPlayer(
+            PlayerPosition position,
+            int distance,
+            MovementManager movementManager,
+            com.mineopoly.economy.EconomyManager economyManager,
+            int goSalary
+    ) {
+        if (goSalary <= 0) {
+            throw new IllegalArgumentException("GO salary must be positive");
+        }
+        Objects.requireNonNull(economyManager, "Economy manager cannot be null");
+
+        MovementManager.MovementResult movement =
+                moveCurrentPlayer(position, distance, movementManager);
+        com.mineopoly.economy.TransactionResult salary = null;
+        if (movement.passedGo() || movement.landedOnGo()) {
+            salary = economyManager.deposit(position.getPlayerId(), goSalary);
+        }
+        return new TurnMovementResult(movement, salary);
+    }
+
+    /** Resolves rent for the current player's landing position. */
+    public PropertyLandingManager.LandingResult resolveCurrentPlayerLanding(
+            PlayerPosition position,
+            BoardManager boardManager,
+            PropertyBoardMapping propertyMapping,
+            OwnershipManager ownershipManager,
+            EconomyManager economyManager
+    ) {
+        Objects.requireNonNull(position, "Player position cannot be null");
+        if (!getCurrentPlayerId().equals(position.getPlayerId())) {
+            throw new IllegalArgumentException("Position does not belong to the current player");
+        }
+        return new PropertyLandingManager(boardManager, propertyMapping,
+                ownershipManager, economyManager).resolve(position);
+    }
+
+    /**
+     * Rolls, moves, applies GO salary and property rent, then advances or
+     * grants another roll for doubles. Three consecutive doubles send the
+     * player to Jail without moving by the dice total.
+     */
+    public TurnResult playTurn(
+            PlayerPosition position,
+            DiceManager diceManager,
+            MovementManager movementManager,
+            EconomyManager economyManager,
+            int goSalary,
+            BoardManager boardManager,
+            PropertyBoardMapping propertyMapping,
+            OwnershipManager ownershipManager
+    ) {
+        Objects.requireNonNull(position, "Player position cannot be null");
+        Objects.requireNonNull(diceManager, "Dice manager cannot be null");
+        Objects.requireNonNull(movementManager, "Movement manager cannot be null");
+        Objects.requireNonNull(economyManager, "Economy manager cannot be null");
+        Objects.requireNonNull(boardManager, "Board manager cannot be null");
+        Objects.requireNonNull(propertyMapping, "Property mapping cannot be null");
+        Objects.requireNonNull(ownershipManager, "Ownership manager cannot be null");
+        if (goSalary <= 0) {
+            throw new IllegalArgumentException("GO salary must be positive");
+        }
+
+        UUID activePlayerId = getCurrentPlayerId();
+        if (!activePlayerId.equals(position.getPlayerId())) {
+            throw new IllegalArgumentException("Position does not belong to the current player");
+        }
+
+        int jailTileIndex = findJailTileIndex(boardManager);
+        DiceManager.DiceRoll diceRoll = roll(diceManager);
+        if (diceRoll.isDoubles() && consecutiveDoubles == 2) {
+            position.setPositionIndex(jailTileIndex);
+            consecutiveDoubles = 0;
+            PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
+                    position, boardManager, propertyMapping, ownershipManager, economyManager);
+            UUID nextPlayerId = advanceTurn();
+            return new TurnResult(activePlayerId, diceRoll, Optional.empty(), landing,
+                    true, false, consecutiveDoubles, nextPlayerId);
+        }
+
+        boolean extraTurnGranted = diceRoll.isDoubles();
+        consecutiveDoubles = extraTurnGranted ? consecutiveDoubles + 1 : 0;
+        TurnMovementResult movement = moveCurrentPlayer(position, diceRoll.total(),
+                movementManager, economyManager, goSalary);
+        PropertyLandingManager.LandingResult landing = resolveCurrentPlayerLanding(
+                position, boardManager, propertyMapping, ownershipManager, economyManager);
+        UUID nextPlayerId = extraTurnGranted ? activePlayerId : advanceTurn();
+        return new TurnResult(activePlayerId, diceRoll, Optional.of(movement), landing,
+                false, extraTurnGranted, consecutiveDoubles, nextPlayerId);
+    }
+
+    private static int findJailTileIndex(BoardManager boardManager) {
+        return boardManager.getTiles().stream()
+                .filter(tile -> tile.type() == BoardTileType.JAIL)
+                .mapToInt(tile -> tile.index())
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Board has no Jail tile"));
+    }
+
+    /** Summary of a full turn and the player scheduled next. */
+    public record TurnResult(
+            UUID playerId,
+            DiceManager.DiceRoll diceRoll,
+            Optional<TurnMovementResult> movement,
+            PropertyLandingManager.LandingResult landing,
+            boolean sentToJail,
+            boolean extraTurnGranted,
+            int consecutiveDoubles,
+            UUID nextPlayerId
+    ) {
+        public TurnResult {
+            Objects.requireNonNull(playerId, "Turn player cannot be null");
+            Objects.requireNonNull(diceRoll, "Dice roll cannot be null");
+            Objects.requireNonNull(movement, "Movement result cannot be null");
+            Objects.requireNonNull(landing, "Landing result cannot be null");
+            Objects.requireNonNull(nextPlayerId, "Next player cannot be null");
+            if (consecutiveDoubles < 0 || consecutiveDoubles > 2) {
+                throw new IllegalArgumentException("Consecutive doubles must be between 0 and 2");
+            }
+            if (sentToJail == movement.isPresent() || (sentToJail && extraTurnGranted)) {
+                throw new IllegalArgumentException("Jail turns cannot include normal movement or an extra roll");
+            }
+            if (extraTurnGranted != diceRoll.isDoubles() && !sentToJail) {
+                throw new IllegalArgumentException("Only doubles grant an extra turn");
+            }
+        }
+    }
+
+    /** Movement and optional GO salary transaction for a turn. */
+    public record TurnMovementResult(
+            MovementManager.MovementResult movement,
+            com.mineopoly.economy.TransactionResult goSalaryTransaction
+    ) {
+        public TurnMovementResult {
+            Objects.requireNonNull(movement, "Movement result cannot be null");
+            if (movement.passedGo() || movement.landedOnGo()) {
+                Objects.requireNonNull(goSalaryTransaction,
+                        "GO salary transaction is required when crossing GO");
+            } else if (goSalaryTransaction != null) {
+                throw new IllegalArgumentException(
+                        "GO salary transaction is not expected without crossing GO");
+            }
+        }
+    }
+    /** Advances to the next player, wrapping to the first player after the last. */
+    public UUID advanceTurn() {
+        consecutiveDoubles = 0;
+        currentPlayerIndex = (currentPlayerIndex + 1) % playerOrder.size();
+        return getCurrentPlayerId();
+    }
+}

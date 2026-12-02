@@ -1,5 +1,7 @@
 package com.mineopoly.ownership;
 
+import com.mineopoly.data.MineopolySavedData;
+import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.property.PropertyRegistry;
 
@@ -16,14 +18,31 @@ import java.util.UUID;
 public class OwnershipManager {
 
     private final MineopolyPlayerManager playerManager;
+    private final MineopolySavedData savedData;
 
     private final Map<String, UUID> propertyOwners = new HashMap<>();
 
+    /**
+     * Creates an OwnershipManager without persistence.
+     * Retained for unit tests and other non-server uses.
+     */
     public OwnershipManager(MineopolyPlayerManager playerManager) {
+        this(playerManager, null);
+    }
+
+    /**
+     * Creates an OwnershipManager connected to persistent world data.
+     */
+    public OwnershipManager(
+            MineopolyPlayerManager playerManager,
+            MineopolySavedData savedData
+    ) {
         this.playerManager = Objects.requireNonNull(
                 playerManager,
                 "Player manager cannot be null"
         );
+
+        this.savedData = savedData;
     }
 
     /**
@@ -44,9 +63,95 @@ public class OwnershipManager {
 
         propertyOwners.put(propertyId, playerId);
 
-        return new PropertyOwnership(propertyId, playerId);
+        PropertyOwnership ownership =
+                new PropertyOwnership(propertyId, playerId);
+
+        if (savedData != null) {
+            savedData.saveOwnership(ownership);
+        }
+
+        return ownership;
     }
 
+    /**
+     * Purchases a property using the player's MINEOPOLY balance.
+     *
+     * The purchase is synchronized to prevent duplicate purchases.
+     * If ownership persistence fails, the player's money is refunded.
+     */
+    public synchronized PropertyOwnership purchaseProperty(
+            String propertyId,
+            UUID playerId,
+            EconomyManager economyManager
+    ) {
+        Objects.requireNonNull(economyManager, "Economy manager cannot be null");
+
+        validateProperty(propertyId);
+        validatePlayer(playerId);
+
+        if (propertyOwners.containsKey(propertyId)) {
+            throw new IllegalStateException(
+                    "Property is already owned: " + propertyId
+            );
+        }
+
+        var property = PropertyRegistry.getById(propertyId);
+        int price = property.purchasePrice();
+
+        if (!economyManager.canAfford(playerId, price)) {
+            throw new IllegalStateException(
+                    "Insufficient funds to purchase " + property.displayName()
+            );
+        }
+
+        var transaction = economyManager.withdraw(playerId, price);
+
+        if (!transaction.successful()) {
+            throw new IllegalStateException(transaction.message());
+        }
+
+        PropertyOwnership ownership =
+                new PropertyOwnership(propertyId, playerId);
+
+        try {
+            propertyOwners.put(propertyId, playerId);
+
+            if (savedData != null) {
+                savedData.saveOwnership(ownership);
+            }
+
+            return ownership;
+
+        } catch (RuntimeException exception) {
+
+            propertyOwners.remove(propertyId);
+
+            if (savedData != null) {
+                savedData.removeOwnership(propertyId);
+            }
+
+            economyManager.deposit(playerId, price);
+
+            throw new IllegalStateException(
+                    "Property purchase failed. Money refunded.",
+                    exception
+            );
+        }
+    }
+
+    /**
+     * Purchases a property using the player's MINEOPOLY balance.
+     *
+     * The purchase price is deducted before ownership is assigned.
+     * If ownership assignment unexpectedly fails, the payment is refunded.
+     */
+    public synchronized PropertyOwnership purchasePropertyWithEconomy(
+            String propertyId,
+            UUID playerId,
+            EconomyManager economyManager
+    ) {
+        return purchaseProperty(propertyId, playerId, economyManager);
+    }
     /**
      * Transfers an owned property to another registered player.
      */
@@ -75,7 +180,14 @@ public class OwnershipManager {
 
         propertyOwners.put(propertyId, newOwnerId);
 
-        return new PropertyOwnership(propertyId, newOwnerId);
+        PropertyOwnership ownership =
+                new PropertyOwnership(propertyId, newOwnerId);
+
+        if (savedData != null) {
+            savedData.saveOwnership(ownership);
+        }
+
+        return ownership;
     }
 
     /**
@@ -94,6 +206,35 @@ public class OwnershipManager {
         }
 
         propertyOwners.remove(propertyId);
+
+        if (savedData != null) {
+            savedData.removeOwnership(propertyId);
+        }
+    }
+
+    /**
+     * Restores ownership from saved world data.
+     * This does not write back to saved data.
+     */
+    public void restoreOwnership(PropertyOwnership ownership) {
+        Objects.requireNonNull(
+                ownership,
+                "Ownership cannot be null"
+        );
+
+        String propertyId = ownership.propertyId();
+        UUID ownerId = ownership.ownerId();
+
+        validateProperty(propertyId);
+        validatePlayer(ownerId);
+
+        if (propertyOwners.containsKey(propertyId)) {
+            throw new IllegalStateException(
+                    "Property is already owned: " + propertyId
+            );
+        }
+
+        propertyOwners.put(propertyId, ownerId);
     }
 
     public Optional<PropertyOwnership> getOwnership(String propertyId) {
@@ -142,7 +283,17 @@ public class OwnershipManager {
         }
     }
 
+    /**
+     * Clears all ownerships, including their saved entries when
+     * persistence is enabled.
+     */
     public void clear() {
+        if (savedData != null) {
+            for (String propertyId : propertyOwners.keySet()) {
+                savedData.removeOwnership(propertyId);
+            }
+        }
+
         propertyOwners.clear();
     }
 }

@@ -1,0 +1,180 @@
+package com.mineopoly.game;
+
+import com.mineopoly.board.BoardConfig;
+import com.mineopoly.board.BoardManager;
+import com.mineopoly.data.MineopolySavedData;
+import com.mineopoly.economy.EconomyManager;
+import com.mineopoly.ownership.OwnershipManager;
+import com.mineopoly.player.MineopolyPlayer;
+import com.mineopoly.player.MineopolyPlayerManager;
+import com.mineopoly.player.PlayerPosition;
+import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.PropertyRegistry;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TurnFlowTest {
+    @Test
+    void fullTurnRollsMovesResolvesRentAndAdvancesOnce() {
+        UUID visitor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(visitor, "Visitor");
+        players.registerPlayer(owner, "Owner");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        String propertyId = mapping.getPropertyForTile(5).id();
+        ownership.purchaseProperty(propertyId, owner);
+        int rent = PropertyRegistry.getById(propertyId).baseRent();
+        TurnManager turns = new TurnManager(List.of(visitor, owner));
+        PlayerPosition position = new PlayerPosition(visitor);
+        position.setPositionIndex(2);
+        AtomicInteger die = new AtomicInteger();
+        DiceManager dice = new DiceManager(() -> die.incrementAndGet() == 1 ? 1 : 2);
+
+        TurnManager.TurnResult result = turns.playTurn(position, dice,
+                new MovementManager(), economy, 200, board, mapping, ownership);
+
+        assertEquals(visitor, result.playerId());
+        assertEquals(3, result.diceRoll().total());
+        assertEquals(5, position.getPositionIndex());
+        assertEquals(PropertyLandingManager.Outcome.RENT_PAID, result.landing().outcome());
+        assertEquals(rent, result.landing().transaction().amount());
+        assertEquals(owner, result.nextPlayerId());
+        assertEquals(owner, turns.getCurrentPlayerId());
+        assertFalse(result.extraTurnGranted());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - rent, economy.getBalance(visitor).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE + rent, economy.getBalance(owner).orElseThrow());
+        assertEquals(2, die.get());
+    }
+
+    @Test
+    void fullTurnPaysGoSalaryAndReportsGoLanding() {
+        UUID active = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        TurnManager turns = new TurnManager(List.of(active));
+        PlayerPosition position = new PlayerPosition(active);
+        position.setPositionIndex(BoardConfig.PERIMETER_SIZE - 2);
+
+        var result = turns.playTurn(position, new DiceManager(() -> 1),
+                new MovementManager(), economy, 200, board, mapping, ownership);
+
+        assertEquals(0, position.getPositionIndex());
+        assertTrue(result.movement().orElseThrow().movement().landedOnGo());
+        assertTrue(result.movement().orElseThrow().goSalaryTransaction().successful());
+        assertEquals(PropertyLandingManager.Outcome.NOT_PROPERTY, result.landing().outcome());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE + 200,
+                economy.getBalance(active).orElseThrow());
+        assertEquals(active, result.nextPlayerId());
+    }
+
+    @Test
+    void twoDoublesGrantExtraRollsAndThirdSendsPlayerToJail() {
+        UUID active = UUID.randomUUID();
+        UUID next = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        players.registerPlayer(next, "Next");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        TurnManager turns = new TurnManager(List.of(active, next));
+        PlayerPosition position = new PlayerPosition(active);
+        AtomicInteger die = new AtomicInteger();
+        int[] values = {2, 2, 3, 3, 4, 4};
+        DiceManager dice = new DiceManager(() -> values[die.getAndIncrement()]);
+
+        var first = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, board, mapping, ownership);
+        assertTrue(first.extraTurnGranted());
+        assertEquals(1, first.consecutiveDoubles());
+        assertEquals(active, first.nextPlayerId());
+        assertEquals(active, turns.getCurrentPlayerId());
+
+        var second = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, board, mapping, ownership);
+        assertTrue(second.extraTurnGranted());
+        assertEquals(2, second.consecutiveDoubles());
+        assertEquals(active, second.nextPlayerId());
+
+        var third = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, board, mapping, ownership);
+        int jailIndex = board.getTiles().stream()
+                .filter(tile -> tile.type() == com.mineopoly.board.BoardTileType.JAIL)
+                .findFirst().orElseThrow().index();
+        assertTrue(third.sentToJail());
+        assertFalse(third.extraTurnGranted());
+        assertTrue(third.movement().isEmpty());
+        assertEquals(jailIndex, position.getPositionIndex());
+        assertEquals(0, third.consecutiveDoubles());
+        assertEquals(next, third.nextPlayerId());
+        assertEquals(next, turns.getCurrentPlayerId());
+        assertEquals(6, die.get());
+    }
+
+    @Test
+    void nonDoubleAfterDoublesEndsTurnAndResetsChain() {
+        UUID active = UUID.randomUUID();
+        UUID next = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        players.registerPlayer(next, "Next");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping mapping = PropertyBoardMapping.create(board);
+        TurnManager turns = new TurnManager(List.of(active, next));
+        PlayerPosition position = new PlayerPosition(active);
+        AtomicInteger die = new AtomicInteger();
+        int[] values = {2, 2, 1, 2};
+        DiceManager dice = new DiceManager(() -> values[die.getAndIncrement()]);
+
+        var first = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, board, mapping, ownership);
+        assertTrue(first.extraTurnGranted());
+        assertEquals(1, turns.getConsecutiveDoubles());
+
+        var second = turns.playTurn(position, dice, new MovementManager(), economy,
+                200, board, mapping, ownership);
+        assertFalse(second.extraTurnGranted());
+        assertEquals(0, turns.getConsecutiveDoubles());
+        assertEquals(next, second.nextPlayerId());
+        assertEquals(next, turns.getCurrentPlayerId());
+    }
+
+    @Test
+    void invalidActivePositionDoesNotRollOrAdvanceTurn() {
+        UUID active = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(active, "Active");
+        players.registerPlayer(other, "Other");
+        MineopolySavedData saved = new MineopolySavedData();
+        AtomicInteger calls = new AtomicInteger();
+        TurnManager turns = new TurnManager(List.of(active, other));
+        BoardManager board = new BoardManager();
+
+        assertThrows(IllegalArgumentException.class, () -> turns.playTurn(
+                new PlayerPosition(other), new DiceManager(calls::incrementAndGet),
+                new MovementManager(), new EconomyManager(players, saved), 200,
+                board, PropertyBoardMapping.create(board), new OwnershipManager(players, saved)));
+
+        assertEquals(0, calls.get());
+        assertEquals(active, turns.getCurrentPlayerId());
+    }
+}

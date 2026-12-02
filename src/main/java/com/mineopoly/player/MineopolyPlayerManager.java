@@ -43,7 +43,8 @@ public class MineopolyPlayerManager {
             MineopolyPlayer updated = new MineopolyPlayer(
                     playerId,
                     username,
-                    existing.color()
+                    existing.color(),
+                    existing.balance()
             );
 
             players.put(playerId, updated);
@@ -82,6 +83,37 @@ public class MineopolyPlayerManager {
 
         throw new IllegalStateException("No player colors available");
     }
+    
+    /**
+     * Restores a previously saved player, preserving their color.
+     */
+    public void restorePlayer(MineopolyPlayer player) {
+
+        Objects.requireNonNull(player, "Player cannot be null");
+
+        if (players.containsKey(player.playerId())) {
+            throw new IllegalStateException(
+                    "Player is already registered: " + player.playerId()
+            );
+        }
+
+        if (players.size() >= MAX_PLAYERS) {
+            throw new IllegalStateException(
+                    "Maximum player limit reached"
+            );
+        }
+
+        boolean colorUsed = players.values().stream()
+                .anyMatch(existing -> existing.color() == player.color());
+
+        if (colorUsed) {
+            throw new IllegalStateException(
+                    "Player color is already assigned: " + player.color()
+            );
+        }
+
+        players.put(player.playerId(), player);
+    }
 
     public Optional<MineopolyPlayer> getPlayer(UUID playerId) {
         return Optional.ofNullable(players.get(playerId));
@@ -104,6 +136,39 @@ public class MineopolyPlayerManager {
     public boolean canStartGame() {
         return players.size() >= MIN_PLAYERS
                 && players.size() <= MAX_PLAYERS;
+    }
+
+    /**
+     * Updates a registered player's balance.
+     *
+     * Returns false if the player is not registered.
+     */
+    public boolean updateBalance(UUID playerId, int newBalance) {
+
+        if (newBalance < 0) {
+            throw new IllegalArgumentException(
+                    "Player balance cannot be negative"
+            );
+        }
+
+        MineopolyPlayer player = players.get(playerId);
+
+        if (player == null) {
+            return false;
+        }
+
+        players.put(playerId, player.withBalance(newBalance));
+
+        return true;
+    }
+
+    /**
+     * Returns a player's current balance.
+     */
+    public Optional<Integer> getBalance(UUID playerId) {
+
+        return getPlayer(playerId)
+                .map(MineopolyPlayer::balance);
     }
 
     /**
