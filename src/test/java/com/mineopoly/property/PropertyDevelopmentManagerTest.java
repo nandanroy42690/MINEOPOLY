@@ -176,6 +176,62 @@ class PropertyDevelopmentManagerTest {
         assertEquals(ownerBalance + 75, economy.getBalance(owner).orElseThrow());
     }
 
+    @Test
+    void mortgagePaysHalfPriceAndUnmortgageAddsTenPercentInterest() {
+        ownership.purchaseProperty("plains_1", owner);
+        int startingBalance = economy.getBalance(owner).orElseThrow();
+
+        var mortgage = development.mortgage("plains_1", owner);
+        assertEquals(PropertyDevelopmentManager.Outcome.MORTGAGED, mortgage.outcome());
+        assertEquals(30, mortgage.transaction().amount());
+        assertEquals(30, development.getMortgageValue("plains_1"));
+        assertEquals(0, development.getRent("plains_1"));
+
+        var redemption = development.unmortgage("plains_1", owner);
+        assertEquals(PropertyDevelopmentManager.Outcome.UNMORTGAGED, redemption.outcome());
+        assertEquals(33, redemption.transaction().amount());
+        assertFalse(development.isMortgaged("plains_1"));
+        assertEquals(startingBalance - 3, economy.getBalance(owner).orElseThrow());
+    }
+
+    @Test
+    void mortgageDisablesRentAndMonopolyBonusForTheWholeSet() {
+        ownPlainsSet();
+        development.mortgage("plains_1", owner);
+
+        assertEquals(0, development.getRent("plains_1"));
+        assertEquals(12, development.getRent("plains_2"));
+    }
+
+    @Test
+    void mortgageRequiresBuildingsToBeSoldAndBlocksFurtherBuilding() {
+        ownPlainsSet();
+        development.buildHouse("plains_1", owner);
+        development.buildHouse("plains_2", owner);
+
+        assertEquals(PropertyDevelopmentManager.Outcome.BUILDINGS_MUST_BE_SOLD,
+                development.mortgage("plains_1", owner).outcome());
+        development.sellBuilding("plains_1", owner);
+        development.sellBuilding("plains_2", owner);
+        assertEquals(PropertyDevelopmentManager.Outcome.MORTGAGED,
+                development.mortgage("plains_1", owner).outcome());
+        assertEquals(PropertyDevelopmentManager.Outcome.GROUP_HAS_MORTGAGE,
+                development.buildHouse("plains_2", owner).outcome());
+    }
+
+    @Test
+    void insufficientUnmortgagePaymentLeavesMortgageInPlace() {
+        ownership.purchaseProperty("plains_1", owner);
+        development.mortgage("plains_1", owner);
+        players.updateBalance(owner, 0);
+
+        var result = development.unmortgage("plains_1", owner);
+
+        assertEquals(PropertyDevelopmentManager.Outcome.PAYMENT_FAILED, result.outcome());
+        assertTrue(development.isMortgaged("plains_1"));
+        assertEquals(0, economy.getBalance(owner).orElseThrow());
+    }
+
     private void ownPlainsSet() {
         ownership.purchaseProperty("plains_1", owner);
         ownership.purchaseProperty("plains_2", owner);

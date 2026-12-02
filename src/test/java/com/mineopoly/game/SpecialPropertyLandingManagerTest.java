@@ -9,6 +9,7 @@ import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.player.PlayerPosition;
 import com.mineopoly.property.SpecialPropertyBoardMapping;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,6 +98,23 @@ class SpecialPropertyLandingManagerTest {
     void rejectsNonPositiveDiceTotal() {
         assertThrows(IllegalArgumentException.class, () -> manager.resolve(
                 at("transport_1", visitor), 0, board, mapping, ownership, economy));
+    }
+
+    @Test
+    void mortgagedTransportPaysNoRentAndIsExcludedFromRentCount() {
+        ownership.purchaseProperty("transport_1", owner);
+        ownership.purchaseProperty("transport_2", owner);
+        PropertyDevelopmentManager development = new PropertyDevelopmentManager(ownership, economy);
+        development.mortgage("transport_1", owner);
+
+        var mortgaged = manager.resolve(at("transport_1", visitor), 6,
+                board, mapping, ownership, economy, development);
+        var unmortgaged = manager.resolve(at("transport_2", visitor), 6,
+                board, mapping, ownership, economy, development);
+
+        assertEquals(SpecialPropertyLandingManager.Outcome.MORTGAGED, mortgaged.outcome());
+        assertEquals(SpecialPropertyLandingManager.Outcome.RENT_PAID, unmortgaged.outcome());
+        assertEquals(25, unmortgaged.rent());
     }
 
     private PlayerPosition at(String id, UUID playerId) {

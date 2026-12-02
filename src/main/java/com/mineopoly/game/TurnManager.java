@@ -212,7 +212,8 @@ public final class TurnManager {
                     developmentManager);
             SpecialPropertyLandingManager.Result specialProperty =
                     specialPropertyLandingManager.resolve(position, diceRoll.total(),
-                            boardManager, specialPropertyMapping, ownershipManager, economyManager);
+                            boardManager, specialPropertyMapping, ownershipManager, economyManager,
+                            developmentManager);
             UUID nextPlayerId = advanceTurn();
             return new TurnResult(activePlayerId, diceRoll, Optional.empty(), landing,
                     specialProperty,
@@ -227,7 +228,8 @@ public final class TurnManager {
                 developmentManager);
         SpecialPropertyLandingManager.Result specialProperty =
                 specialPropertyLandingManager.resolve(position, diceRoll.total(),
-                        boardManager, specialPropertyMapping, ownershipManager, economyManager);
+                        boardManager, specialPropertyMapping, ownershipManager, economyManager,
+                        developmentManager);
         SpecialTileManager.SpecialTileResult specialTile = specialTileManager.resolve(
                 position, boardManager, economyManager, goSalary, taxAmount);
         if (specialTile.outcome() == SpecialTileManager.Outcome.NETHER_PORTAL) {
@@ -235,7 +237,8 @@ public final class TurnManager {
                     position, boardManager, propertyMapping, ownershipManager, economyManager,
                     developmentManager);
             specialProperty = specialPropertyLandingManager.resolve(position, diceRoll.total(),
-                    boardManager, specialPropertyMapping, ownershipManager, economyManager);
+                    boardManager, specialPropertyMapping, ownershipManager, economyManager,
+                    developmentManager);
         }
         if (specialTile.sentToJail()) {
             consecutiveDoubles = 0;

@@ -18,6 +18,7 @@ public final class PropertyDevelopmentManager {
     private final OwnershipManager ownershipManager;
     private final EconomyManager economyManager;
     private final Map<String, Integer> buildingLevels = new HashMap<>();
+    private final Map<String, Integer> mortgages = new HashMap<>();
 
     public PropertyDevelopmentManager(
             OwnershipManager ownershipManager,
@@ -36,6 +37,9 @@ public final class PropertyDevelopmentManager {
         List<PropertyDefinition> group = PropertyRegistry.getByGroup(property.group());
         if (!ownsGroup(group, playerId)) {
             return result(Outcome.INCOMPLETE_SET, propertyId, level(propertyId), null);
+        }
+        if (group.stream().anyMatch(propertyInGroup -> isMortgaged(propertyInGroup.id()))) {
+            return result(Outcome.GROUP_HAS_MORTGAGE, propertyId, level(propertyId), null);
         }
         int level = level(propertyId);
         if (level >= 4) {
@@ -64,6 +68,9 @@ public final class PropertyDevelopmentManager {
         List<PropertyDefinition> group = PropertyRegistry.getByGroup(property.group());
         if (!ownsGroup(group, playerId)) {
             return result(Outcome.INCOMPLETE_SET, propertyId, level(propertyId), null);
+        }
+        if (group.stream().anyMatch(propertyInGroup -> isMortgaged(propertyInGroup.id()))) {
+            return result(Outcome.GROUP_HAS_MORTGAGE, propertyId, level(propertyId), null);
         }
         int level = level(propertyId);
         if (level != 4) {
@@ -126,14 +133,72 @@ public final class PropertyDevelopmentManager {
         return Math.toIntExact(hotelCount());
     }
 
+    /** Mortgages any owned purchasable asset for half its purchase price. */
+    public synchronized DevelopmentResult mortgage(String propertyId, UUID playerId) {
+        PurchasableDefinition asset = PurchasableRegistry.getById(propertyId);
+        if (!ownershipManager.isOwnedBy(propertyId, playerId)) {
+            return result(Outcome.NOT_OWNER, propertyId, levelOrZero(propertyId), null);
+        }
+        if (isMortgaged(propertyId)) {
+            return result(Outcome.ALREADY_MORTGAGED, propertyId, levelOrZero(propertyId), null);
+        }
+        if (asset instanceof PropertyDefinition property
+                && PropertyRegistry.getByGroup(property.group()).stream()
+                .anyMatch(groupProperty -> level(groupProperty.id()) > 0)) {
+            return result(Outcome.BUILDINGS_MUST_BE_SOLD, propertyId, level(propertyId), null);
+        }
+        int mortgageValue = asset.purchasePrice() / 2;
+        TransactionResult payment = economyManager.deposit(playerId, mortgageValue);
+        if (!payment.successful()) {
+            return result(Outcome.PAYMENT_FAILED, propertyId, levelOrZero(propertyId), payment);
+        }
+        mortgages.put(propertyId, mortgageValue);
+        return result(Outcome.MORTGAGED, propertyId, levelOrZero(propertyId), payment);
+    }
+
+    /** Redeems a mortgage by repaying principal plus 10 percent interest. */
+    public synchronized DevelopmentResult unmortgage(String propertyId, UUID playerId) {
+        PurchasableRegistry.getById(propertyId);
+        if (!ownershipManager.isOwnedBy(propertyId, playerId)) {
+            return result(Outcome.NOT_OWNER, propertyId, levelOrZero(propertyId), null);
+        }
+        Integer mortgageValue = mortgages.get(propertyId);
+        if (mortgageValue == null) {
+            return result(Outcome.NOT_MORTGAGED, propertyId, levelOrZero(propertyId), null);
+        }
+        int interest = Math.addExact(mortgageValue, 9) / 10;
+        int repayment = Math.addExact(mortgageValue, interest);
+        TransactionResult payment = economyManager.withdraw(playerId, repayment);
+        if (!payment.successful()) {
+            return result(Outcome.PAYMENT_FAILED, propertyId, levelOrZero(propertyId), payment);
+        }
+        mortgages.remove(propertyId);
+        return result(Outcome.UNMORTGAGED, propertyId, levelOrZero(propertyId), payment);
+    }
+
+    public synchronized boolean isMortgaged(String propertyId) {
+        PurchasableRegistry.getById(propertyId);
+        return mortgages.containsKey(propertyId);
+    }
+
+    public synchronized int getMortgageValue(String propertyId) {
+        PurchasableRegistry.getById(propertyId);
+        return mortgages.getOrDefault(propertyId, 0);
+    }
+
     /** Returns base rent, doubled for a complete unimproved color set. */
     public synchronized int getRent(String propertyId) {
         PropertyDefinition property = PropertyRegistry.getById(propertyId);
+        if (isMortgaged(propertyId)) {
+            return 0;
+        }
         int level = level(propertyId);
         if (level == 0) {
             var owner = ownershipManager.getOwnership(propertyId);
             if (owner.isPresent() && ownsGroup(
-                    PropertyRegistry.getByGroup(property.group()), owner.get().ownerId())) {
+                    PropertyRegistry.getByGroup(property.group()), owner.get().ownerId())
+                    && PropertyRegistry.getByGroup(property.group()).stream()
+                    .noneMatch(groupProperty -> isMortgaged(groupProperty.id()))) {
                 return Math.multiplyExact(property.baseRent(), 2);
             }
             return property.baseRent();
@@ -175,6 +240,11 @@ public final class PropertyDevelopmentManager {
         return buildingLevels.getOrDefault(propertyId, 0);
     }
 
+    private int levelOrZero(String propertyId) {
+        return PropertyRegistry.getAll().stream().anyMatch(property -> property.id().equals(propertyId))
+                ? level(propertyId) : 0;
+    }
+
     private static DevelopmentResult result(
             Outcome outcome,
             String propertyId,
@@ -188,7 +258,8 @@ public final class PropertyDevelopmentManager {
         HOUSE_BUILT, HOTEL_BUILT, BUILDING_SOLD, NOT_OWNER, INCOMPLETE_SET,
         EVEN_BUILDING_REQUIRED, FOUR_HOUSES_REQUIRED, MAX_BUILDING_LEVEL,
         HOUSE_SUPPLY_EXHAUSTED, HOTEL_SUPPLY_EXHAUSTED, NO_BUILDING_TO_SELL,
-        PAYMENT_FAILED
+        PAYMENT_FAILED, GROUP_HAS_MORTGAGE, BUILDINGS_MUST_BE_SOLD,
+        MORTGAGED, ALREADY_MORTGAGED, UNMORTGAGED, NOT_MORTGAGED
     }
 
     public record DevelopmentResult(
@@ -204,7 +275,8 @@ public final class PropertyDevelopmentManager {
 
         public boolean successful() {
             return outcome == Outcome.HOUSE_BUILT || outcome == Outcome.HOTEL_BUILT
-                    || outcome == Outcome.BUILDING_SOLD;
+                    || outcome == Outcome.BUILDING_SOLD || outcome == Outcome.MORTGAGED
+                    || outcome == Outcome.UNMORTGAGED;
         }
     }
 }

@@ -9,6 +9,7 @@ import com.mineopoly.player.PlayerPosition;
 import com.mineopoly.property.SpecialPropertyBoardMapping;
 import com.mineopoly.property.SpecialPropertyDefinition;
 import com.mineopoly.property.SpecialPropertyRegistry;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +23,19 @@ public final class SpecialPropertyLandingManager {
             SpecialPropertyBoardMapping mapping,
             OwnershipManager ownershipManager,
             EconomyManager economyManager
+    ) {
+        return resolve(position, diceTotal, boardManager, mapping, ownershipManager,
+                economyManager, null);
+    }
+
+    public Result resolve(
+            PlayerPosition position,
+            int diceTotal,
+            BoardManager boardManager,
+            SpecialPropertyBoardMapping mapping,
+            OwnershipManager ownershipManager,
+            EconomyManager economyManager,
+            PropertyDevelopmentManager developmentManager
     ) {
         Objects.requireNonNull(position, "Player position cannot be null");
         Objects.requireNonNull(boardManager, "Board manager cannot be null");
@@ -48,8 +62,11 @@ public final class SpecialPropertyLandingManager {
         if (ownerId.equals(position.getPlayerId())) {
             return new Result(Outcome.OWNED_BY_VISITOR, property, ownerId, 0, null);
         }
+        if (developmentManager != null && developmentManager.isMortgaged(property.id())) {
+            return new Result(Outcome.MORTGAGED, property, ownerId, 0, null);
+        }
 
-        int rent = calculateRent(property, ownerId, diceTotal, ownershipManager);
+        int rent = calculateRent(property, ownerId, diceTotal, ownershipManager, developmentManager);
         TransactionResult transaction = economyManager.transfer(
                 position.getPlayerId(), ownerId, rent);
         return new Result(transaction.successful() ? Outcome.RENT_PAID : Outcome.PAYMENT_FAILED,
@@ -60,10 +77,13 @@ public final class SpecialPropertyLandingManager {
             SpecialPropertyDefinition property,
             UUID ownerId,
             int diceTotal,
-            OwnershipManager ownershipManager
+            OwnershipManager ownershipManager,
+            PropertyDevelopmentManager developmentManager
     ) {
         long count = SpecialPropertyRegistry.getByType(property.tileType()).stream()
                 .filter(candidate -> ownershipManager.isOwnedBy(candidate.id(), ownerId))
+                .filter(candidate -> developmentManager == null
+                        || !developmentManager.isMortgaged(candidate.id()))
                 .count();
         if (property.tileType() == BoardTileType.TRANSPORT) {
             return 25 * (1 << Math.toIntExact(count - 1));
@@ -72,7 +92,8 @@ public final class SpecialPropertyLandingManager {
     }
 
     public enum Outcome {
-        NOT_A_SPECIAL_PROPERTY, UNOWNED, OWNED_BY_VISITOR, RENT_PAID, PAYMENT_FAILED
+        NOT_A_SPECIAL_PROPERTY, UNOWNED, OWNED_BY_VISITOR, MORTGAGED,
+        RENT_PAID, PAYMENT_FAILED
     }
 
     /** Outcome and, when applicable, the rent transaction for one landing. */
@@ -94,6 +115,10 @@ public final class SpecialPropertyLandingManager {
             }
             if (outcome == Outcome.UNOWNED || outcome == Outcome.OWNED_BY_VISITOR) {
                 Objects.requireNonNull(property, "Special property cannot be null");
+            }
+            if (outcome == Outcome.MORTGAGED) {
+                Objects.requireNonNull(property, "Mortgaged property cannot be null");
+                Objects.requireNonNull(ownerId, "Mortgaged property owner cannot be null");
             }
         }
     }

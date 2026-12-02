@@ -64,6 +64,9 @@ public final class PropertyLandingManager {
         if (ownerId.equals(position.getPlayerId())) {
             return new LandingResult(Outcome.OWNED_BY_VISITOR, property, ownerId, null);
         }
+        if (developmentManager != null && developmentManager.isMortgaged(property.id())) {
+            return new LandingResult(Outcome.MORTGAGED, property, ownerId, null);
+        }
 
         int rent = developmentManager == null
                 ? property.baseRent() : developmentManager.getRent(property.id());
@@ -75,7 +78,7 @@ public final class PropertyLandingManager {
     }
 
     public enum Outcome {
-        NOT_PROPERTY, UNOWNED, OWNED_BY_VISITOR, RENT_PAID, PAYMENT_FAILED
+        NOT_PROPERTY, UNOWNED, OWNED_BY_VISITOR, MORTGAGED, RENT_PAID, PAYMENT_FAILED
     }
 
     /** Result of resolving one landing action. */
