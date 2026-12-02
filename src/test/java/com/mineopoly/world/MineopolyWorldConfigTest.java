@@ -29,4 +29,16 @@ class MineopolyWorldConfigTest {
         assertThrows(IllegalArgumentException.class,
                 () -> MineopolyWorldConfig.boundsAt(Integer.MAX_VALUE - 15, 0));
     }
+
+    @Test
+    void boardSpawnIsCenteredOnGoAtSafeStandingHeight() {
+        assertEquals(
+                new MineopolyWorldConfig.BoardSpawn(
+                        168,
+                        com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL + 1,
+                        120
+                ),
+                MineopolyWorldConfig.spawnAt(160, 112)
+        );
+    }
 }

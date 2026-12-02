@@ -8,6 +8,8 @@ public final class MineopolyWorldConfig {
     public static final int BOARD_WIDTH_BLOCKS =
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
 
+    public record BoardSpawn(int x, int y, int z) { }
+
     private MineopolyWorldConfig() { }
 
     public static MineopolyWorldBounds boundsAt(int originX, int originZ) {
@@ -28,5 +30,14 @@ public final class MineopolyWorldConfig {
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("Board origin is outside valid world coordinates", exception);
         }
+    }
+
+    public static BoardSpawn spawnAt(int originX, int originZ) {
+        boundsAt(originX, originZ);
+        return new BoardSpawn(
+                originX + BoardConfig.CHUNK_SIZE_BLOCKS / 2,
+                BoardConfig.BOARD_Y_LEVEL + 1,
+                originZ + BoardConfig.CHUNK_SIZE_BLOCKS / 2
+        );
     }
 }

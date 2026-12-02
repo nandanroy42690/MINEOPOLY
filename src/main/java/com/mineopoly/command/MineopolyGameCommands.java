@@ -1,7 +1,9 @@
 package com.mineopoly.command;
 
 import com.mineopoly.game.GameSessionManager;
+import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.server.MineopolyServer;
+import com.mineopoly.world.MineopolyWorldConfig;
 import com.mineopoly.world.MineopolyWorldManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -9,7 +11,16 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.Set;
 import java.util.UUID;
 
 /** Minecraft commands for creating and operating independent game sessions. */
@@ -19,9 +30,18 @@ public final class MineopolyGameCommands {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(Commands.literal("mineopoly")
-                        .then(Commands.literal("board").requires(source -> source.getPlayer() != null
-                                && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
-                                .then(Commands.literal("generate")
+                        .then(Commands.literal("board")
+                                .executes(context -> {
+                                    context.getSource().sendSuccess(
+                                            () -> Component.literal(
+                                                    "Board commands: /mineopoly board go | /mineopoly board generate <originX> <originZ> (operator only)"
+                                            ).withStyle(ChatFormatting.YELLOW),
+                                            false
+                                    );
+                                    return 1;
+                                })
+                                .then(Commands.literal("generate").requires(source -> source.getPlayer() != null
+                                        && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
                                         .then(Commands.argument("originX", IntegerArgumentType.integer())
                                                 .then(Commands.argument("originZ", IntegerArgumentType.integer())
                                                         .executes(context -> {
@@ -44,7 +64,9 @@ public final class MineopolyGameCommands {
                                                                 source.sendFailure(Component.literal(exception.getMessage()));
                                                                 return 0;
                                                             }
-                                                        })))))
+                                                        }))))
+                                .then(Commands.literal("go")
+                                        .executes(context -> goToBoard(context))))
                         .then(Commands.literal("game")
                                 .executes(context -> {
                                     var source = context.getSource();
@@ -278,6 +300,74 @@ public final class MineopolyGameCommands {
                                                     }
                                                 })))
                         )));
+    }
+
+    private static int goToBoard(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            var player = source.getPlayer();
+            if (player == null) {
+                throw new IllegalStateException("Only players can travel to the board.");
+            }
+            var generation = MineopolyServer.getSavedData(source.getServer())
+                    .getBoardGeneration()
+                    .filter(MineopolySavedData.BoardGeneration::complete)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "The MINEOPOLY board has not been generated yet."
+                    ));
+
+            Identifier dimensionId = Identifier.tryParse(generation.dimension());
+            if (dimensionId == null) {
+                throw new IllegalStateException("The saved MINEOPOLY board dimension is invalid.");
+            }
+            ResourceKey<Level> dimension = ResourceKey.create(
+                    Registries.DIMENSION, dimensionId
+            );
+            ServerLevel boardLevel = source.getServer().getLevel(dimension);
+            if (boardLevel == null) {
+                throw new IllegalStateException("The MINEOPOLY board dimension is unavailable.");
+            }
+
+            var spawn = MineopolyWorldConfig.spawnAt(
+                    generation.originX(), generation.originZ()
+            );
+            int spawnX = spawn.x();
+            int spawnY = spawn.y();
+            int spawnZ = spawn.z();
+            BlockPos floor = new BlockPos(spawnX, spawnY - 1, spawnZ);
+            BlockPos feet = new BlockPos(spawnX, spawnY, spawnZ);
+            if (!boardLevel.getBlockState(floor).is(Blocks.EMERALD_BLOCK)
+                    || !boardLevel.getBlockState(feet).isAir()
+                    || !boardLevel.getBlockState(feet.above()).isAir()) {
+                throw new IllegalStateException(
+                        "The GO spawn is blocked. Ask an operator to repair the board."
+                );
+            }
+
+            boolean teleported = player.teleportTo(
+                    boardLevel,
+                    spawnX + 0.5,
+                    spawnY,
+                    spawnZ + 0.5,
+                    Set.of(),
+                    0.0F,
+                    0.0F,
+                    false
+            );
+            if (!teleported) {
+                throw new IllegalStateException("Could not teleport you to the MINEOPOLY board.");
+            }
+            source.sendSuccess(
+                    () -> Component.literal("Welcome to MINEOPOLY! You are at GO."),
+                    false
+            );
+            return 1;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
     }
 
     private static int hostAction(
