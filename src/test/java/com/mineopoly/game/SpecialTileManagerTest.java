@@ -79,7 +79,7 @@ class SpecialTileManagerTest {
 
     @Test
     void minecraftSpecificTileIsReportedWithoutEffects() {
-        PlayerPosition position = at(BoardTileType.MOB_ENCOUNTER);
+        PlayerPosition position = at(BoardTileType.TRANSPORT);
         int balance = economy.getBalance(playerId).orElseThrow();
 
         var result = manager.resolve(position, board, economy, 200, 100);
@@ -131,6 +131,58 @@ class SpecialTileManagerTest {
         PlayerPosition position = at(BoardTileType.TAX);
         assertThrows(IllegalArgumentException.class,
                 () -> manager.resolve(position, board, economy, 200, 0));
+    }
+
+    @Test
+    void mobEncounterChargesItsConfiguredDefaultFee() {
+        PlayerPosition position = at(BoardTileType.MOB_ENCOUNTER);
+        int balance = economy.getBalance(playerId).orElseThrow();
+
+        var result = manager.resolve(position, board, economy, 200, 100);
+
+        assertEquals(SpecialTileManager.Outcome.MOB_FEE_PAID, result.outcome());
+        assertEquals(SpecialTileManager.MOB_ENCOUNTER_FEE, result.transaction().amount());
+        assertEquals(balance - SpecialTileManager.MOB_ENCOUNTER_FEE,
+                economy.getBalance(playerId).orElseThrow());
+    }
+
+    @Test
+    void miningBonusCreditsPlayer() {
+        PlayerPosition position = at(BoardTileType.MINING_BONUS);
+        int balance = economy.getBalance(playerId).orElseThrow();
+
+        var result = manager.resolve(position, board, economy, 200, 100);
+
+        assertEquals(SpecialTileManager.Outcome.MINING_BONUS_RECEIVED, result.outcome());
+        assertEquals(balance + SpecialTileManager.MINING_BONUS,
+                economy.getBalance(playerId).orElseThrow());
+    }
+
+    @Test
+    void villageTradeChargesItsFee() {
+        PlayerPosition position = at(BoardTileType.VILLAGE_TRADE);
+        int balance = economy.getBalance(playerId).orElseThrow();
+
+        var result = manager.resolve(position, board, economy, 200, 100);
+
+        assertEquals(SpecialTileManager.Outcome.VILLAGE_TRADE_COMPLETED, result.outcome());
+        assertEquals(balance - SpecialTileManager.VILLAGE_TRADE_FEE,
+                economy.getBalance(playerId).orElseThrow());
+    }
+
+    @Test
+    void netherPortalMovesPlayerToFirstNetherworksProperty() {
+        PlayerPosition position = at(BoardTileType.NETHER_PORTAL);
+        int destination = board.getTiles().stream()
+                .filter(tile -> tile.type() == BoardTileType.PROPERTY
+                        && tile.propertyGroup() == com.mineopoly.board.PropertyGroup.NETHERWORKS)
+                .findFirst().orElseThrow().index();
+
+        var result = manager.resolve(position, board, economy, 200, 100);
+
+        assertEquals(SpecialTileManager.Outcome.NETHER_PORTAL, result.outcome());
+        assertEquals(destination, result.destinationIndex());
+        assertEquals(destination, position.getPositionIndex());
     }
 
     private PlayerPosition at(BoardTileType type) {

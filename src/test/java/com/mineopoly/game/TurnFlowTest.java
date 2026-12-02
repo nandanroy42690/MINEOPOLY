@@ -257,6 +257,41 @@ class TurnFlowTest {
     }
 
     @Test
+    void netherPortalTeleportsAndResolvesDestinationPropertyRent() {
+        UUID visitor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        MineopolyPlayerManager players = new MineopolyPlayerManager();
+        players.registerPlayer(visitor, "Visitor");
+        players.registerPlayer(owner, "Owner");
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping propertyMapping = PropertyBoardMapping.create(board);
+        var specialMapping = com.mineopoly.property.SpecialPropertyBoardMapping.create(board);
+        int portalTile = board.getTiles().stream()
+                .filter(tile -> tile.type() == com.mineopoly.board.BoardTileType.NETHER_PORTAL)
+                .findFirst().orElseThrow().index();
+        int destination = propertyMapping.getAllMappings().entrySet().stream()
+                .filter(entry -> entry.getValue().id().equals("nether_1"))
+                .findFirst().orElseThrow().getKey();
+        ownership.purchaseProperty("nether_1", owner);
+        TurnManager turns = new TurnManager(List.of(visitor, owner));
+        PlayerPosition position = new PlayerPosition(visitor);
+        position.setPositionIndex(portalTile - 2);
+
+        var result = turns.playTurn(position, new DiceManager(() -> 1),
+                new MovementManager(), economy, 200, 100, board, propertyMapping, ownership);
+
+        assertEquals(portalTile, result.specialTile().orElseThrow().tileIndex());
+        assertEquals(destination, position.getPositionIndex());
+        assertEquals(PropertyLandingManager.Outcome.RENT_PAID, result.landing().outcome());
+        assertEquals(45, result.landing().transaction().amount());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - 45,
+                economy.getBalance(visitor).orElseThrow());
+    }
+
+    @Test
     void invalidActivePositionDoesNotRollOrAdvanceTurn() {
         UUID active = UUID.randomUUID();
         UUID other = UUID.randomUUID();

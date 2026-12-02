@@ -196,6 +196,12 @@ public final class TurnManager {
                         boardManager, specialPropertyMapping, ownershipManager, economyManager);
         SpecialTileManager.SpecialTileResult specialTile = specialTileManager.resolve(
                 position, boardManager, economyManager, goSalary, taxAmount);
+        if (specialTile.outcome() == SpecialTileManager.Outcome.NETHER_PORTAL) {
+            landing = resolveCurrentPlayerLanding(
+                    position, boardManager, propertyMapping, ownershipManager, economyManager);
+            specialProperty = specialPropertyLandingManager.resolve(position, diceRoll.total(),
+                    boardManager, specialPropertyMapping, ownershipManager, economyManager);
+        }
         if (specialTile.sentToJail()) {
             consecutiveDoubles = 0;
         }
