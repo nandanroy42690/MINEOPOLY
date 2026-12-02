@@ -19,20 +19,22 @@ public final class BoardWorldGenerator {
         for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
             for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
                 BoardPosition position = new BoardPosition(chunkX, chunkZ);
-                Block expected = position.isPerimeter()
-                        ? tileBlock(board.getTile(position.getPerimeterIndex()))
-                        : Blocks.POLISHED_ANDESITE;
                 int startX = position.toWorldBlockX(originX);
                 int startZ = position.toWorldBlockZ(originZ);
                 for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
                     for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
+                        Block expected = expectedFloorBlock(
+                                position, board, localX, localZ
+                        );
+                        Block legacyExpected = legacyFloorBlock(position, board);
                         BlockPos blockPos = new BlockPos(
                                 startX + localX,
                                 BoardConfig.BOARD_Y_LEVEL,
                                 startZ + localZ
                         );
                         var current = level.getBlockState(blockPos);
-                        if (!current.isAir() && !current.is(expected)) {
+                        if (!current.isAir() && !current.is(expected)
+                                && !current.is(legacyExpected)) {
                             throw new IllegalStateException(
                                     "Board generation would overwrite "
                                             + current.getBlock() + " at " + blockPos
@@ -52,13 +54,13 @@ public final class BoardWorldGenerator {
         for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
             for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
                 BoardPosition position = new BoardPosition(chunkX, chunkZ);
-                Block floor = position.isPerimeter()
-                        ? tileBlock(board.getTile(position.getPerimeterIndex()))
-                        : Blocks.POLISHED_ANDESITE;
                 int startX = position.toWorldBlockX(originX);
                 int startZ = position.toWorldBlockZ(originZ);
                 for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
                     for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
+                        Block floor = expectedFloorBlock(
+                                position, board, localX, localZ
+                        );
                         level.setBlock(new BlockPos(
                                 startX + localX,
                                 BoardConfig.BOARD_Y_LEVEL,
@@ -70,6 +72,29 @@ public final class BoardWorldGenerator {
             }
         }
         return placed;
+    }
+
+    static Block expectedFloorBlock(
+            BoardPosition position,
+            BoardManager board,
+            int localX,
+            int localZ
+    ) {
+        if (localX < 0 || localX >= BLOCKS_PER_TILE
+                || localZ < 0 || localZ >= BLOCKS_PER_TILE) {
+            throw new IllegalArgumentException("Local tile coordinates must be between 0 and 15");
+        }
+        if (localX == 0 || localX == BLOCKS_PER_TILE - 1
+                || localZ == 0 || localZ == BLOCKS_PER_TILE - 1) {
+            return Blocks.BLACK_CONCRETE;
+        }
+        return legacyFloorBlock(position, board);
+    }
+
+    private static Block legacyFloorBlock(BoardPosition position, BoardManager board) {
+        return position.isPerimeter()
+                ? tileBlock(board.getTile(position.getPerimeterIndex()))
+                : Blocks.POLISHED_ANDESITE;
     }
 
     private static Block tileBlock(BoardTile tile) {

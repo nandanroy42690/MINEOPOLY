@@ -27,15 +27,16 @@ public final class MineopolyWorldManager {
         var existing = savedData.getBoardGeneration();
         if (existing.isPresent()) {
             var state = existing.get();
-            if (!state.matches(dimension, originX, originZ,
-                    MineopolyWorldConfig.GENERATION_VERSION)) {
+            if (!state.matchesLocation(dimension, originX, originZ)
+                    || state.version() > MineopolyWorldConfig.GENERATION_VERSION) {
                 throw new IllegalStateException(
                         "A MINEOPOLY board is already registered at "
                                 + state.dimension() + " (" + state.originX() + ", "
                                 + state.originZ() + ")."
                 );
             }
-            if (state.complete()) {
+            if (state.complete()
+                    && state.version() == MineopolyWorldConfig.GENERATION_VERSION) {
                 return new GenerationResult(0, true);
             }
         }

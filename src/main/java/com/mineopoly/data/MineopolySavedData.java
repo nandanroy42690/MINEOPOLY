@@ -49,10 +49,14 @@ public final class MineopolySavedData extends SavedData {
                 ).apply(instance, BoardGeneration::new));
 
         public boolean matches(String dimension, int originX, int originZ, int version) {
+            return matchesLocation(dimension, originX, originZ)
+                    && this.version == version;
+        }
+
+        public boolean matchesLocation(String dimension, int originX, int originZ) {
             return this.dimension.equals(dimension)
                     && this.originX == originX
-                    && this.originZ == originZ
-                    && this.version == version;
+                    && this.originZ == originZ;
         }
     }
 

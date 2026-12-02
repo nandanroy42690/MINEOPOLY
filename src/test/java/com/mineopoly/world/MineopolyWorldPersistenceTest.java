@@ -35,4 +35,14 @@ class MineopolyWorldPersistenceTest {
 
         assertTrue(restored.getBoardGeneration().isEmpty());
     }
+
+    @Test
+    void earlierBoardGenerationVersionCanBeIdentifiedForUpgrade() {
+        var oldState = new MineopolySavedData.BoardGeneration(
+                "minecraft:overworld", 160, -32, 1, true
+        );
+
+        assertTrue(oldState.matchesLocation("minecraft:overworld", 160, -32));
+        assertTrue(!oldState.matchesLocation("minecraft:overworld", 176, -32));
+    }
 }
