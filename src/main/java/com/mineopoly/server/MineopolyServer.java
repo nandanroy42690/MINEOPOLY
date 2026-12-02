@@ -72,7 +72,7 @@ public final class MineopolyServer {
         EconomyManager economyManager =
                 new EconomyManager(playerManager, savedData);
         GameSessionManager gameSessionManager =
-                new GameSessionManager(playerManager);
+                new GameSessionManager(playerManager, economyManager, ownershipManager);
 
         synchronized (PLAYER_MANAGERS) {
             PLAYER_MANAGERS.put(server, playerManager);

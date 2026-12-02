@@ -1,6 +1,13 @@
 package com.mineopoly.game;
 
 import com.mineopoly.player.MineopolyPlayerManager;
+import com.mineopoly.player.MineopolyPlayer;
+import com.mineopoly.board.BoardManager;
+import com.mineopoly.data.MineopolySavedData;
+import com.mineopoly.economy.EconomyManager;
+import com.mineopoly.ownership.OwnershipManager;
+import com.mineopoly.property.PropertyBoardMapping;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,5 +104,32 @@ class GameSessionManagerTest {
         assertTrue(cancelled.playerIds().isEmpty());
         assertTrue(sessions.getForPlayer(host).isEmpty());
         assertTrue(sessions.getForPlayer(guest).isEmpty());
+    }
+
+    @Test
+    void activeSessionRollResolvesLandingAndAdvancesItsOwnTurn() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        String landingProperty = PropertyBoardMapping.create(board).getPropertyForTile(5).id();
+        ownership.purchaseProperty(landingProperty, guest);
+        AtomicInteger die = new AtomicInteger();
+        GameSessionManager gameplay = new GameSessionManager(players, economy, ownership,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = gameplay.create(host);
+        gameplay.join(lobby.id(), guest);
+        gameplay.start(lobby.id(), host);
+
+        assertThrows(IllegalStateException.class, () -> gameplay.playTurn(lobby.id(), guest));
+        var result = gameplay.playTurn(lobby.id(), host);
+
+        assertEquals(5, result.movement().orElseThrow().movement().destinationIndex());
+        assertEquals(PropertyLandingManager.Outcome.RENT_PAID, result.landing().outcome());
+        assertEquals(guest, result.nextPlayerId());
+        assertEquals(5, gameplay.getPosition(lobby.id(), host).orElseThrow());
+        assertEquals(guest, gameplay.get(lobby.id()).orElseThrow().currentPlayerId());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - result.landing().transaction().amount(),
+                economy.getBalance(host).orElseThrow());
     }
 }

@@ -21,7 +21,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|start|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|status|start|roll|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -86,6 +86,28 @@ public final class MineopolyGameCommands {
                                         GameSessionManager::pause)))
                                 .then(Commands.literal("resume").executes(context -> hostAction(context,
                                         GameSessionManager::resume)))
+                                .then(Commands.literal("roll").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var manager = manager(source);
+                                        var session = manager.getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                        var turn = manager.playTurn(session.id(), playerId);
+                                        String message = "Dice: " + turn.diceRoll().firstDie()
+                                                + " + " + turn.diceRoll().secondDie()
+                                                + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
+                                                + " | landing: " + turn.landing().outcome()
+                                                + " | special property: " + turn.specialProperty().outcome()
+                                                + " | next: " + turn.nextPlayerId();
+                                        source.sendSuccess(() -> Component.literal(message)
+                                                .withStyle(ChatFormatting.GREEN), false);
+                                        return 1;
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
                                 .then(Commands.literal("cancel").executes(context -> hostAction(context,
                                         GameSessionManager::cancel)))
                                 .then(Commands.literal("leave").executes(context -> {

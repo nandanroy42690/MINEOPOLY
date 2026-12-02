@@ -1,6 +1,13 @@
 package com.mineopoly.game;
 
+import com.mineopoly.board.BoardManager;
+import com.mineopoly.data.MineopolySavedData;
+import com.mineopoly.economy.EconomyManager;
+import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.player.MineopolyPlayerManager;
+import com.mineopoly.player.PlayerPosition;
+import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.PropertyDevelopmentManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -9,15 +16,41 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Owns independent in-memory game sessions for a Minecraft server. */
 public final class GameSessionManager {
+    public static final int GO_SALARY = 200;
+    public static final int TAX_AMOUNT = 100;
     private final MineopolyPlayerManager players;
+    private final EconomyManager economy;
+    private final OwnershipManager ownership;
+    private final PropertyDevelopmentManager development;
+    private final BoardManager board;
+    private final PropertyBoardMapping propertyMapping;
+    private final Supplier<DiceManager> diceFactory;
     private final Map<UUID, Session> sessions = new LinkedHashMap<>();
     private final Map<UUID, UUID> playerSessions = new LinkedHashMap<>();
 
     public GameSessionManager(MineopolyPlayerManager players) {
+        this(players, new EconomyManager(players, new MineopolySavedData()),
+                new OwnershipManager(players), DiceManager::new);
+    }
+
+    public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
+                              OwnershipManager ownership) {
+        this(players, economy, ownership, DiceManager::new);
+    }
+
+    public GameSessionManager(MineopolyPlayerManager players, EconomyManager economy,
+                              OwnershipManager ownership, Supplier<DiceManager> diceFactory) {
         this.players = Objects.requireNonNull(players, "Player manager cannot be null");
+        this.economy = Objects.requireNonNull(economy, "Economy manager cannot be null");
+        this.ownership = Objects.requireNonNull(ownership, "Ownership manager cannot be null");
+        this.development = new PropertyDevelopmentManager(ownership, economy);
+        this.board = new BoardManager();
+        this.propertyMapping = PropertyBoardMapping.create(board);
+        this.diceFactory = Objects.requireNonNull(diceFactory, "Dice factory cannot be null");
     }
 
     public synchronized SessionView create(UUID hostId) {
@@ -53,8 +86,33 @@ public final class GameSessionManager {
             throw new IllegalStateException("At least two players are required to start.");
         }
         session.turns = new TurnManager(session.players);
+        session.dice = Objects.requireNonNull(diceFactory.get(), "Dice factory returned null");
+        session.players.forEach(id -> session.positions.put(id, new PlayerPosition(id)));
         session.status = GameStatus.IN_PROGRESS;
         return view(session);
+    }
+
+    /** Rolls, moves, resolves landing effects, and advances this session's turn. */
+    public synchronized TurnManager.TurnResult playTurn(UUID sessionId, UUID playerId) {
+        Session session = requireSession(sessionId);
+        if (session.status != GameStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Game is not in progress.");
+        }
+        if (!session.turns.getCurrentPlayerId().equals(playerId)) {
+            throw new IllegalStateException("It is not this player's turn.");
+        }
+        PlayerPosition position = session.positions.get(playerId);
+        if (position == null) {
+            throw new IllegalStateException("Player has no position in this game.");
+        }
+        return session.turns.playTurn(position, session.dice, new MovementManager(),
+                economy, GO_SALARY, TAX_AMOUNT, board, propertyMapping, ownership, development);
+    }
+
+    public synchronized Optional<Integer> getPosition(UUID sessionId, UUID playerId) {
+        Session session = requireSession(sessionId);
+        return Optional.ofNullable(session.positions.get(playerId))
+                .map(PlayerPosition::getPositionIndex);
     }
 
     public synchronized SessionView pause(UUID sessionId, UUID actorId) {
@@ -85,6 +143,7 @@ public final class GameSessionManager {
         }
         session.players.remove(playerId);
         playerSessions.remove(playerId);
+        session.positions.remove(playerId);
         if (session.status == GameStatus.IN_PROGRESS || session.status == GameStatus.PAUSED) {
             session.turns.eliminatePlayer(playerId);
             if (playerId.equals(session.hostId) && !session.players.isEmpty()) {
@@ -189,7 +248,9 @@ public final class GameSessionManager {
     private SessionView view(Session session) {
         UUID current = session.turns == null ? null : session.turns.getCurrentPlayerId();
         return new SessionView(session.id, session.hostId, session.status,
-                session.players, current, session.winnerId);
+                session.players, current, session.winnerId, session.positions.entrySet().stream()
+                        .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,
+                                entry -> entry.getValue().getPositionIndex())));
     }
 
     private static final class Session {
@@ -198,6 +259,8 @@ public final class GameSessionManager {
         private final List<UUID> players = new ArrayList<>();
         private GameStatus status = GameStatus.WAITING;
         private TurnManager turns;
+        private DiceManager dice;
+        private final Map<UUID, PlayerPosition> positions = new LinkedHashMap<>();
         private UUID winnerId;
 
         private Session(UUID id, UUID hostId) {
@@ -209,9 +272,10 @@ public final class GameSessionManager {
 
     public record SessionView(UUID id, UUID hostId, GameStatus status,
                               List<UUID> playerIds, UUID currentPlayerId,
-                              UUID winnerId) {
+                              UUID winnerId, Map<UUID, Integer> playerPositions) {
         public SessionView {
             playerIds = Collections.unmodifiableList(new ArrayList<>(playerIds));
+            playerPositions = Collections.unmodifiableMap(new LinkedHashMap<>(playerPositions));
         }
         public Optional<UUID> currentPlayer() { return Optional.ofNullable(currentPlayerId); }
         public Optional<UUID> winner() { return Optional.ofNullable(winnerId); }
