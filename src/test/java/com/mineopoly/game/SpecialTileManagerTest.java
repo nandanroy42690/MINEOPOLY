@@ -207,6 +207,20 @@ class SpecialTileManagerTest {
         assertEquals(destination, position.getPositionIndex());
     }
 
+    @Test
+    void customTileIsExplicitlyReportedAsAnInformationalEvent() {
+        BoardManager customBoard = new BoardManager(java.util.Collections.nCopies(
+                com.mineopoly.board.BoardConfig.PERIMETER_SIZE, BoardTileType.CUSTOM));
+        PlayerPosition position = new PlayerPosition(playerId);
+        int balance = economy.getBalance(playerId).orElseThrow();
+
+        var result = manager.resolve(position, customBoard, economy, 200, 100);
+
+        assertEquals(SpecialTileManager.Outcome.CUSTOM_EVENT, result.outcome());
+        assertNull(result.transaction());
+        assertEquals(balance, economy.getBalance(playerId).orElseThrow());
+    }
+
     private PlayerPosition at(BoardTileType type) {
         PlayerPosition position = new PlayerPosition(playerId);
         position.setPositionIndex(index(type));

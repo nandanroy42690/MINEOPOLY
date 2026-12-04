@@ -3,6 +3,7 @@ package com.mineopoly.game;
 import com.mineopoly.board.BoardManager;
 import com.mineopoly.board.BoardTile;
 import com.mineopoly.board.BoardTileType;
+import com.mineopoly.board.PropertyGroup;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.economy.TransactionResult;
 import com.mineopoly.ownership.OwnershipManager;
@@ -10,6 +11,7 @@ import com.mineopoly.player.PlayerPosition;
 import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.PropertyDefinition;
 import com.mineopoly.property.PropertyDevelopmentManager;
+import com.mineopoly.property.PropertyRegistry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -68,13 +70,29 @@ public final class PropertyLandingManager {
             return new LandingResult(Outcome.MORTGAGED, property, ownerId, null);
         }
 
-        int rent = developmentManager == null
-                ? property.baseRent() : developmentManager.getRent(property.id());
+        boolean hasBuildings = developmentManager != null
+                && developmentManager.getBuildingLevel(property.id()) > 0;
+        int rent;
+        if (hasBuildings) {
+            rent = developmentManager.getRent(property.id());
+        } else {
+            rent = property.baseRent();
+            if (ownsCompleteGroup(property.group(), ownerId)) {
+                rent = Math.multiplyExact(rent, 2);
+            }
+        }
         TransactionResult transaction = economyManager.transfer(
                 position.getPlayerId(), ownerId, rent);
         return new LandingResult(transaction.successful()
                 ? Outcome.RENT_PAID : Outcome.PAYMENT_FAILED,
                 property, ownerId, transaction);
+    }
+
+    private boolean ownsCompleteGroup(PropertyGroup group, UUID ownerId) {
+        return PropertyRegistry.getByGroup(group).stream().allMatch(member ->
+                ownershipManager.isOwnedBy(member.id(), ownerId)
+                        && (developmentManager == null
+                        || !developmentManager.isMortgaged(member.id())));
     }
 
     public enum Outcome {

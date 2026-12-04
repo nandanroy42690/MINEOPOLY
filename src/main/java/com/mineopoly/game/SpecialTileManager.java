@@ -94,6 +94,7 @@ public final class SpecialTileManager {
                 yield new SpecialTileResult(tile.index(), tile.type(), Outcome.CARD_DRAWN,
                         card.transaction(), card.sentToJail(), card.destinationIndex(), card);
             }
+            case CUSTOM -> result(tile, Outcome.CUSTOM_EVENT, null, false);
             default -> result(tile, Outcome.NOT_HANDLED, null, false);
         };
     }
@@ -150,6 +151,7 @@ public final class SpecialTileManager {
         VILLAGE_TRADE_FAILED,
         NETHER_PORTAL,
         CARD_DRAWN,
+        CUSTOM_EVENT,
         NOT_HANDLED
     }
 

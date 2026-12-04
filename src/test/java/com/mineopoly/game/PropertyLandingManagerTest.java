@@ -58,6 +58,30 @@ class PropertyLandingManagerTest {
     }
 
     @Test
+    void completeUndevelopedGroupDoublesBaseRent() {
+        var group = PropertyRegistry.getById("plains_1").group();
+        PropertyRegistry.getByGroup(group).forEach(property ->
+                ownership.purchaseProperty(property.id(), owner));
+        int baseRent = PropertyRegistry.getById("plains_1").baseRent();
+
+        var result = resolver().resolve(at(visitor, 1));
+
+        assertEquals(PropertyLandingManager.Outcome.RENT_PAID, result.outcome());
+        assertEquals(baseRent * 2, result.transaction().amount());
+    }
+
+    @Test
+    void incompleteGroupKeepsBaseRent() {
+        String propertyId = "plains_1";
+        ownership.purchaseProperty(propertyId, owner);
+
+        var result = resolver().resolve(at(visitor, 1));
+
+        assertEquals(PropertyRegistry.getById(propertyId).baseRent(),
+                result.transaction().amount());
+    }
+
+    @Test
     void unownedPropertyDoesNotChargeRent() {
         PlayerPosition position = at(visitor, 1);
         assertEquals(PropertyLandingManager.Outcome.UNOWNED, resolver().resolve(position).outcome());
