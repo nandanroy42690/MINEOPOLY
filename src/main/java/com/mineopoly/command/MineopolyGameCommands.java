@@ -185,14 +185,26 @@ public final class MineopolyGameCommands {
                                                 .map(debt -> " | debt due: " + debt.amount()
                                                         + " coins; sell buildings or mortgage assets, then /mineopoly game settle or bankrupt")
                                                 .orElse("");
+                                        String cardMessage = turn.specialTile()
+                                                .map(tile -> tile.cardDraw() == null ? ""
+                                                        : " | card: " + tile.cardDraw().card().description())
+                                                .orElse("");
+                                        String jailMessage = switch (turn.jailOutcome()) {
+                                            case NONE -> "";
+                                            case SENT_TO_JAIL -> " | Jail: sent to Jail; try rolling doubles on your next turn";
+                                            case STAYED -> " | Jail: try rolling doubles; bail is 50 coins after three failed attempts";
+                                            case RELEASED_BY_DOUBLES -> " | Jail: released by doubles";
+                                            case RELEASED_BY_BAIL -> " | Jail: released after paying bail";
+                                            case BAIL_DUE -> " | Jail: bail due; raise funds, then use /mineopoly game settle or bankrupt";
+                                        };
                                         String message = "Dice: " + turn.diceRoll().firstDie()
                                                 + " + " + turn.diceRoll().secondDie()
                                                 + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
                                                 + " | landing: " + turn.landing().outcome()
                                                 + " | special property: " + turn.specialProperty().outcome()
                                                 + " | next: " + turn.nextPlayerId()
-                                                + (turn.jailOutcome() == com.mineopoly.game.TurnManager.JailOutcome.NONE
-                                                        ? "" : " | jail: " + turn.jailOutcome())
+                                                + cardMessage
+                                                + jailMessage
                                                 + debtMessage;
                                         source.sendSuccess(() -> Component.literal(message)
                                                 .withStyle(ChatFormatting.GREEN), false);
