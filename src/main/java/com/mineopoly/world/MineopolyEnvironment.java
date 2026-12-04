@@ -1,9 +1,16 @@
 package com.mineopoly.world;
 
+import com.mineopoly.server.MineopolyServer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.UUID;
 
 public final class MineopolyEnvironment {
+    private static int hudTick;
 
     private MineopolyEnvironment() {
     }
@@ -13,6 +20,37 @@ public final class MineopolyEnvironment {
         ServerTickEvents.END_WORLD_TICK.register(
                 MineopolyEnvironment::enforceEnvironment
         );
+        ServerTickEvents.END_SERVER_TICK.register(MineopolyEnvironment::updateHud);
+    }
+
+    private static void updateHud(MinecraftServer server) {
+        if (++hudTick % 20 != 0) return;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!player.level().dimension().equals(MineopolyDimension.KEY)) continue;
+            var balance = MineopolyServer.getEconomyManager(server)
+                    .getBalance(player.getUUID()).orElse(0);
+            StringBuilder status = new StringBuilder("Balance: $").append(balance);
+            MineopolyServer.getGameSessionManager(server).getForPlayer(player.getUUID())
+                    .ifPresent(session -> appendSessionHud(status, session, player.getUUID(), server));
+            player.displayClientMessage(Component.literal(status.toString()), true);
+        }
+    }
+
+    private static void appendSessionHud(
+            StringBuilder status,
+            com.mineopoly.game.GameSessionManager.SessionView session,
+            UUID playerId,
+            MinecraftServer server
+    ) {
+        status.append(" | ").append(session.status());
+        if (session.currentPlayerId() != null) {
+            String turnName = MineopolyServer.getPlayerManager(server).getPlayer(session.currentPlayerId())
+                    .map(com.mineopoly.player.MineopolyPlayer::username)
+                    .orElse("Unknown player");
+            status.append(" | Turn: ").append(turnName);
+        }
+        Integer position = session.playerPositions().get(playerId);
+        if (position != null) status.append(" | Tile: ").append(position + 1);
     }
 
     private static void enforceEnvironment(ServerLevel level) {
