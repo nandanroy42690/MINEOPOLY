@@ -197,6 +197,20 @@ public final class MineopolyGameCommands {
                                             case RELEASED_BY_BAIL -> " | Jail: released after paying bail";
                                             case BAIL_DUE -> " | Jail: bail due; raise funds, then use /mineopoly game settle or bankrupt";
                                         };
+                                        String purchaseMessage = "";
+                                        if (turn.landing().outcome() == com.mineopoly.game.PropertyLandingManager.Outcome.UNOWNED) {
+                                            var property = turn.landing().property();
+                                            purchaseMessage = " | Unowned " + property.displayName()
+                                                    + " ($" + property.purchasePrice()
+                                                    + "): use /mineopoly game buy or auction";
+                                        } else if (turn.specialProperty().outcome()
+                                                == com.mineopoly.game.SpecialPropertyLandingManager.Outcome.UNOWNED) {
+                                            var property = turn.specialProperty().property();
+                                            purchaseMessage = " | Unowned " + property.displayName()
+                                                    + " ($" + property.purchasePrice()
+                                                    + "): use /mineopoly game buy or auction";
+                                        }
+                                        String rentMessage = rentMessage(turn, source);
                                         String message = "Dice: " + turn.diceRoll().firstDie()
                                                 + " + " + turn.diceRoll().secondDie()
                                                 + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
@@ -205,6 +219,8 @@ public final class MineopolyGameCommands {
                                                 + " | next: " + turn.nextPlayerId()
                                                 + cardMessage
                                                 + jailMessage
+                                                + purchaseMessage
+                                                + rentMessage
                                                 + debtMessage;
                                         source.sendSuccess(() -> Component.literal(message)
                                                 .withStyle(ChatFormatting.GREEN), false);
@@ -647,6 +663,27 @@ public final class MineopolyGameCommands {
         return players.getPlayer(playerId)
                 .map(player -> player.username() + " (" + player.color().name() + ")")
                 .orElse(playerId.toString());
+    }
+
+    private static String rentMessage(
+            com.mineopoly.game.TurnManager.TurnResult turn,
+            net.minecraft.commands.CommandSourceStack source
+    ) {
+        var propertyRent = turn.landing();
+        if (propertyRent.transaction() != null) {
+            String outcome = propertyRent.transaction().successful() ? "paid" : "due";
+            return " | Rent $" + propertyRent.transaction().amount() + " " + outcome
+                    + " to " + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                            propertyRent.ownerId());
+        }
+        var specialRent = turn.specialProperty();
+        if (specialRent.transaction() != null) {
+            String outcome = specialRent.transaction().successful() ? "paid" : "due";
+            return " | Rent $" + specialRent.rent() + " " + outcome
+                    + " to " + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                            specialRent.ownerId());
+        }
+        return "";
     }
 
     @FunctionalInterface
