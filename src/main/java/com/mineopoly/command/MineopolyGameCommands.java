@@ -135,7 +135,7 @@ public final class MineopolyGameCommands {
                                                         UUID id = UUID.fromString(StringArgumentType.getString(context, "session"));
                                                         var session = manager(source).join(id,
                                                                 source.getPlayerOrException().getUUID());
-                                                        source.sendSuccess(() -> render(session), false);
+                                                        source.sendSuccess(() -> render(session, source), false);
                                                         return 1;
                                                     } catch (Exception exception) {
                                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -161,7 +161,7 @@ public final class MineopolyGameCommands {
                                         var playerId = source.getPlayerOrException().getUUID();
                                         var session = manager(source).getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
-                                        source.sendSuccess(() -> render(session), false);
+                                        source.sendSuccess(() -> render(session, source), false);
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -313,7 +313,7 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var updated = manager.leave(session.id(), playerId);
-                                        source.sendSuccess(() -> render(updated), false);
+                                        source.sendSuccess(() -> render(updated, source), false);
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -330,7 +330,7 @@ public final class MineopolyGameCommands {
                                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                                         UUID winnerId = EntityArgument.getPlayer(context, "winner").getUUID();
                                                         var updated = manager(source).finish(session.id(), hostId, winnerId);
-                                                        source.sendSuccess(() -> render(updated), false);
+                                                        source.sendSuccess(() -> render(updated, source), false);
                                                         return 1;
                                                     } catch (Exception exception) {
                                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -476,7 +476,7 @@ public final class MineopolyGameCommands {
             var session = manager(source).getForPlayer(actorId)
                     .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
             var updated = operation.apply(manager(source), session.id(), actorId);
-            source.sendSuccess(() -> render(updated), false);
+            source.sendSuccess(() -> render(updated, source), false);
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
@@ -608,16 +608,33 @@ public final class MineopolyGameCommands {
         return MineopolyServer.getGameSessionManager(source.getServer());
     }
 
-    private static Component render(GameSessionManager.SessionView session) {
+    private static Component render(
+            GameSessionManager.SessionView session,
+            net.minecraft.commands.CommandSourceStack source
+    ) {
+        var players = MineopolyServer.getPlayerManager(source.getServer());
+        String participants = session.playerIds().stream()
+                .map(id -> players.getPlayer(id)
+                        .map(player -> player.username() + " (" + player.color().name() + ")")
+                        .orElse(id.toString()))
+                .collect(java.util.stream.Collectors.joining(", "));
         String text = "Game " + session.id() + " | " + session.status()
-                + " | players: " + session.playerIds().size()
-                + (session.currentPlayerId() == null ? "" : " | turn: " + session.currentPlayerId())
-                + (session.winnerId() == null ? "" : " | winner: " + session.winnerId())
+                + " | players: " + participants
+                + (session.currentPlayerId() == null ? "" : " | turn: "
+                        + playerLabel(players, session.currentPlayerId()))
+                + (session.winnerId() == null ? "" : " | winner: "
+                        + playerLabel(players, session.winnerId()))
                 + session.purchaseOffer().map(offer -> " | purchase offer: " + offer.propertyId()
                         + " — /mineopoly game buy or auction").orElse("")
                 + session.tradeOffer().map(offer -> " | trade offer: " + offer.propertyId()
                         + " for " + offer.price() + " coins from " + offer.sellerId()).orElse("");
         return Component.literal(text).withStyle(ChatFormatting.GOLD);
+    }
+
+    private static String playerLabel(com.mineopoly.player.MineopolyPlayerManager players, UUID playerId) {
+        return players.getPlayer(playerId)
+                .map(player -> player.username() + " (" + player.color().name() + ")")
+                .orElse(playerId.toString());
     }
 
     @FunctionalInterface
