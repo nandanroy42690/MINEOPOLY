@@ -123,6 +123,24 @@ public class MineopolyPlayerManager {
         return players.containsKey(playerId);
     }
 
+    /** Changes a registered player's color when no other player uses it. */
+    public MineopolyPlayer setColor(UUID playerId, PlayerColor color) {
+        Objects.requireNonNull(playerId, "Player UUID cannot be null");
+        Objects.requireNonNull(color, "Player color cannot be null");
+        MineopolyPlayer player = players.get(playerId);
+        if (player == null) {
+            throw new IllegalArgumentException("Player is not registered: " + playerId);
+        }
+        boolean usedByAnotherPlayer = players.values().stream()
+                .anyMatch(other -> !other.playerId().equals(playerId) && other.color() == color);
+        if (usedByAnotherPlayer) {
+            throw new IllegalStateException("That color is already chosen by another player.");
+        }
+        MineopolyPlayer updated = player.withColor(color);
+        players.put(playerId, updated);
+        return updated;
+    }
+
     /** Removes a player from the current game and frees their color. */
     public Optional<MineopolyPlayer> removePlayer(UUID playerId) {
         Objects.requireNonNull(playerId, "Player UUID cannot be null");

@@ -45,6 +45,28 @@ class MineopolyPlayerManagerTest {
     }
 
     @Test
+    void playerCanChooseAnUnusedColorWithoutChangingBalance() {
+        UUID id = UUID.randomUUID();
+        MineopolyPlayer original = manager.registerPlayer(id, "Steve");
+
+        MineopolyPlayer updated = manager.setColor(id, PlayerColor.PINK);
+
+        assertEquals(PlayerColor.PINK, updated.color());
+        assertEquals(original.balance(), updated.balance());
+        assertEquals(PlayerColor.PINK, manager.getPlayer(id).orElseThrow().color());
+    }
+
+    @Test
+    void playerCannotChooseAnotherPlayersColor() {
+        MineopolyPlayer first = manager.registerPlayer(UUID.randomUUID(), "Steve");
+        UUID secondId = UUID.randomUUID();
+        manager.registerPlayer(secondId, "Alex");
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.setColor(secondId, first.color()));
+    }
+
+    @Test
     void shouldSupportEightPlayers() {
         for (int i = 0; i < 8; i++) {
             manager.registerPlayer(UUID.randomUUID(), "Player" + i);

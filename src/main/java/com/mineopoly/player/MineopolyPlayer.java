@@ -54,4 +54,8 @@ public record MineopolyPlayer(
                 newBalance
         );
     }
+
+    public MineopolyPlayer withColor(PlayerColor newColor) {
+        return new MineopolyPlayer(playerId, username, newColor, balance);
+    }
 }

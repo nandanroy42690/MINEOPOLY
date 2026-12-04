@@ -6,6 +6,7 @@ import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.ownership.PropertyOwnership;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
+import com.mineopoly.player.PlayerColor;
 import com.mineopoly.property.PurchasableDefinition;
 import com.mineopoly.property.PurchasableRegistry;
 import com.mineopoly.server.MineopolyServer;
@@ -109,6 +110,30 @@ public final class MineopolyCommands {
 
                                 return 1;
                             })
+                        )
+
+                        .then(Commands.literal("color")
+                            .then(Commands.argument("color", StringArgumentType.word())
+                                .executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        var player = source.getPlayerOrException();
+                                        PlayerColor color = PlayerColor.valueOf(
+                                                StringArgumentType.getString(context, "color")
+                                                        .toUpperCase(java.util.Locale.ROOT));
+                                        var updated = MineopolyServer.getPlayerManager(source.getServer())
+                                                .setColor(player.getUUID(), color);
+                                        MineopolyServer.getSavedData(source.getServer()).savePlayer(updated);
+                                        source.sendSuccess(() -> Component.literal(
+                                                "Your MINEOPOLY color is now " + color.name() + ".")
+                                                .withStyle(ChatFormatting.GOLD), false);
+                                        return 1;
+                                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage() == null
+                                                ? "Choose a valid MINEOPOLY color." : exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
                         )
 
                         .then(Commands.literal("pay")
@@ -597,6 +622,11 @@ public final class MineopolyCommands {
             () -> Component.literal("/mineopoly version - Show version")
                 .withStyle(ChatFormatting.YELLOW),
             false
+        );
+
+        source.sendSuccess(
+            () -> Component.literal("/mineopoly color <red|blue|green|yellow|purple|orange|cyan|pink> - Choose your player color")
+                .withStyle(ChatFormatting.YELLOW), false
         );
 
         source.sendSuccess(
