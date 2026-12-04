@@ -450,6 +450,14 @@ public final class BoardWorldGenerator {
         if (tile == null && isInstructionPixel(position, localX, localZ)) {
             return Blocks.WHITE_CONCRETE;
         }
+        if (tile == null && isArrivalFloor(position, localX, localZ)) {
+            return arrivalFloorBlock(position, localX, localZ);
+        }
+        if (tile == null && isGoWalkway(position, localX, localZ)) {
+            int relativeX = position.x() * BLOCKS_PER_TILE + localX;
+            int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
+            return relativeX == relativeZ ? Blocks.SMOOTH_STONE : Blocks.STONE_BRICKS;
+        }
         if (isTileEdge(localX, localZ)) {
             return Blocks.BLACK_CONCRETE;
         }
@@ -459,6 +467,32 @@ public final class BoardWorldGenerator {
                     : tileBaseBlock(tile);
         }
         return tile == null ? Blocks.POLISHED_ANDESITE : tileBaseBlock(tile);
+    }
+
+    private static boolean isArrivalFloor(BoardPosition position, int localX, int localZ) {
+        int relativeX = position.x() * BLOCKS_PER_TILE + localX;
+        int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
+        return relativeX >= 20 && relativeX <= 35
+                && relativeZ >= 20 && relativeZ <= 35;
+    }
+
+    private static Block arrivalFloorBlock(BoardPosition position, int localX, int localZ) {
+        int relativeX = position.x() * BLOCKS_PER_TILE + localX;
+        int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
+        boolean edge = relativeX == 20 || relativeX == 35
+                || relativeZ == 20 || relativeZ == 35;
+        if (edge) return Blocks.POLISHED_BLACKSTONE_BRICKS;
+        return (relativeX + relativeZ) % 2 == 0
+                ? Blocks.SMOOTH_STONE : Blocks.POLISHED_DIORITE;
+    }
+
+    private static boolean isGoWalkway(BoardPosition position, int localX, int localZ) {
+        int relativeX = position.x() * BLOCKS_PER_TILE + localX;
+        int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
+        return relativeX >= 16 && relativeX <= 28
+                && relativeZ >= 16 && relativeZ <= 28
+                && Math.abs(relativeX - relativeZ) <= 1
+                && !isArrivalFloor(position, localX, localZ);
     }
 
     private static Block legacyFloorBlock(BoardPosition position, BoardManager board) {
@@ -482,6 +516,14 @@ public final class BoardWorldGenerator {
                     ? board.getTile(position.getPerimeterIndex())
                     : null;
             if (tile == null) {
+                if (version >= 9 && isArrivalFloor(position, localX, localZ)) {
+                    return arrivalFloorBlock(position, localX, localZ);
+                }
+                if (version >= 9 && isGoWalkway(position, localX, localZ)) {
+                    int relativeX = position.x() * BLOCKS_PER_TILE + localX;
+                    int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
+                    return relativeX == relativeZ ? Blocks.SMOOTH_STONE : Blocks.STONE_BRICKS;
+                }
                 return Blocks.POLISHED_ANDESITE;
             }
             return isLegacyCenterMarker(localX, localZ)

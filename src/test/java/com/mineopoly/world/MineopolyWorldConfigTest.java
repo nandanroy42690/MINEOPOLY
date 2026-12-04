@@ -34,9 +34,9 @@ class MineopolyWorldConfigTest {
     void boardSpawnIsCenteredOnGoAtSafeStandingHeight() {
         assertEquals(
                 new MineopolyWorldConfig.BoardSpawn(
-                        168,
+                        188,
                         com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL + 1,
-                        120
+                        140
                 ),
                 MineopolyWorldConfig.spawnAt(160, 112)
         );

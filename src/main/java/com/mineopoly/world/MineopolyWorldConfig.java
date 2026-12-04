@@ -4,7 +4,7 @@ import com.mineopoly.board.BoardConfig;
 
 /** Fixed physical-generation settings for a MINEOPOLY board. */
 public final class MineopolyWorldConfig {
-    public static final int GENERATION_VERSION = 8;
+    public static final int GENERATION_VERSION = 9;
     public static final int BOARD_WIDTH_BLOCKS =
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
 
@@ -35,9 +35,9 @@ public final class MineopolyWorldConfig {
     public static BoardSpawn spawnAt(int originX, int originZ) {
         boundsAt(originX, originZ);
         return new BoardSpawn(
-                originX + BoardConfig.CHUNK_SIZE_BLOCKS / 2,
+                originX + BoardConfig.CHUNK_SIZE_BLOCKS + 12,
                 BoardConfig.BOARD_Y_LEVEL + 1,
-                originZ + BoardConfig.CHUNK_SIZE_BLOCKS / 2
+                originZ + BoardConfig.CHUNK_SIZE_BLOCKS + 12
         );
     }
 }

@@ -19,7 +19,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 
@@ -376,7 +375,8 @@ public final class MineopolyGameCommands {
             int spawnZ = spawn.z();
             BlockPos floor = new BlockPos(spawnX, spawnY - 1, spawnZ);
             BlockPos feet = new BlockPos(spawnX, spawnY, spawnZ);
-            if (!boardLevel.getBlockState(floor).is(Blocks.EMERALD_BLOCK)
+            if (!boardLevel.getBlockState(floor).isFaceSturdy(
+                            boardLevel, floor, Direction.UP)
                     || !boardLevel.getBlockState(feet).isAir()
                     || !boardLevel.getBlockState(feet.above()).isAir()) {
                 throw new IllegalStateException(

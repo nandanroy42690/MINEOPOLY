@@ -119,6 +119,24 @@ class BoardWorldGeneratorTest {
     }
 
     @Test
+    void interiorArrivalPadHasClearFloorAndDistinctBorder() {
+        assertEquals(Blocks.POLISHED_BLACKSTONE_BRICKS,
+                BoardWorldGenerator.expectedFloorBlock(new BoardPosition(1, 1), board, 4, 4));
+        assertEquals(Blocks.SMOOTH_STONE,
+                BoardWorldGenerator.expectedFloorBlock(new BoardPosition(1, 1), board, 12, 12));
+    }
+
+    @Test
+    void goWalkwayConnectsTheInteriorArrivalPadTowardTheGoCorner() {
+        assertEquals(Blocks.SMOOTH_STONE,
+                BoardWorldGenerator.expectedFloorBlock(new BoardPosition(1, 1), board, 0, 0));
+        assertEquals(Blocks.STONE_BRICKS,
+                BoardWorldGenerator.expectedFloorBlock(new BoardPosition(1, 1), board, 0, 1));
+        assertEquals(Blocks.BIRCH_PLANKS,
+                BoardWorldGenerator.expectedFloorBlock(new BoardPosition(1, 0), board, 8, 8));
+    }
+
+    @Test
     void tileSignsUsePropertyAndSpecialPropertyDefinitions() {
         var propertyMapping = PropertyBoardMapping.create(board);
         var specialMapping = SpecialPropertyBoardMapping.create(board);
