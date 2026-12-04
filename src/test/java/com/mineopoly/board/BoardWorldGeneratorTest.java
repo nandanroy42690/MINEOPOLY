@@ -154,6 +154,14 @@ class BoardWorldGeneratorTest {
     }
 
     @Test
+    void tileSignLabelsFaceTowardTheBoardInteriorOnAllFourEdges() {
+        assertEquals(0, BoardWorldGenerator.signRotation(board.getTile(0)));
+        assertEquals(4, BoardWorldGenerator.signRotation(board.getTile(11)));
+        assertEquals(8, BoardWorldGenerator.signRotation(board.getTile(22)));
+        assertEquals(12, BoardWorldGenerator.signRotation(board.getTile(33)));
+    }
+
+    @Test
     void localTileCoordinatesMustBeInRange() {
         assertThrows(IllegalArgumentException.class,
                 () -> BoardWorldGenerator.expectedFloorBlock(

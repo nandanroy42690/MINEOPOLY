@@ -2,124 +2,293 @@ package com.mineopoly.world;
 
 import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.board.BoardWorldGenerator;
+import com.mineopoly.board.BoardConfig;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.AABB;
 
 import java.util.Objects;
 
-/** Coordinates validation, safe placement, and persistent generation status. */
+/**
+ * Coordinates MINEOPOLY board generation and reset.
+ *
+ * The board can only be generated or reset inside
+ * the dedicated MINEOPOLY dimension.
+ *
+ * Generation state remains stored in MineopolySavedData,
+ * which is persisted through the Overworld.
+ */
 public final class MineopolyWorldManager {
-    private MineopolyWorldManager() { }
 
-    public record GenerationResult(int blocksPlaced, boolean alreadyGenerated) { }
+    private MineopolyWorldManager() {
+    }
 
+    public record GenerationResult(
+            int blocksPlaced,
+            boolean alreadyGenerated
+    ) {
+    }
+
+    /**
+     * Generates the MINEOPOLY board.
+     *
+     * Preserves validation and incomplete-generation recovery.
+     */
     public static GenerationResult generateBoard(
             ServerLevel level,
             MineopolySavedData savedData,
             int originX,
             int originZ
     ) {
+
         Objects.requireNonNull(level, "World cannot be null");
         Objects.requireNonNull(savedData, "Saved data cannot be null");
 
-        MineopolyWorldBounds bounds = MineopolyWorldConfig.boundsAt(originX, originZ);
+        // Only allow generation in the dedicated dimension.
+        requireMineopolyDimension(level);
+
+        MineopolyWorldBounds bounds =
+                MineopolyWorldConfig.boundsAt(originX, originZ);
+
         String dimension = level.dimension().toString();
+
         var existing = savedData.getBoardGeneration();
+
+        // Check existing registered generation.
         if (existing.isPresent()) {
+
             var state = existing.get();
-            if (!state.matchesLocation(dimension, originX, originZ)
-                    || state.version() > MineopolyWorldConfig.GENERATION_VERSION) {
+
+            if (!state.matchesLocation(
+                    dimension,
+                    originX,
+                    originZ
+            ) || state.version() >
+                    MineopolyWorldConfig.GENERATION_VERSION) {
+
                 throw new IllegalStateException(
                         "A MINEOPOLY board is already registered at "
-                                + state.dimension() + " (" + state.originX() + ", "
-                                + state.originZ() + ")."
+                                + state.dimension()
+                                + " ("
+                                + state.originX()
+                                + ", "
+                                + state.originZ()
+                                + ")."
                 );
             }
+
+            // Already generated using the current version.
             if (state.complete()
-                    && state.version() == MineopolyWorldConfig.GENERATION_VERSION) {
+                    && state.version() ==
+                    MineopolyWorldConfig.GENERATION_VERSION) {
+
                 return new GenerationResult(0, true);
             }
         }
 
-        int boardY = com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL;
-        if (boardY < level.getMinY() || boardY + 3 >= level.getMaxY()) {
-            throw new IllegalStateException("Configured board elevation is outside this world's build height");
+        int boardY = BoardConfig.BOARD_Y_LEVEL;
+
+        // Validate world build height.
+        if (boardY < level.getMinY()
+                || boardY + 3 >= level.getMaxY()) {
+
+            throw new IllegalStateException(
+                    "Configured board elevation is outside this world's build height"
+            );
         }
 
+        // Validate board footprint against world border.
         AABB footprint = new AABB(
-                bounds.minX(), boardY, bounds.minZ(),
-                bounds.maxXExclusive(), boardY + 1.0, bounds.maxZExclusive()
+                bounds.minX(),
+                boardY,
+                bounds.minZ(),
+                bounds.maxXExclusive(),
+                boardY + 1.0,
+                bounds.maxZExclusive()
         );
+
         if (!level.getWorldBorder().isWithinBounds(footprint)) {
-            throw new IllegalArgumentException("Board footprint extends outside the world border");
+
+            throw new IllegalArgumentException(
+                    "Board footprint extends outside the world border"
+            );
         }
 
-        int previousGenerationVersion = existing
-                .filter(state -> state.matchesLocation(dimension, originX, originZ))
-                .map(MineopolySavedData.BoardGeneration::version)
-                .orElse(0);
-        BoardWorldGenerator.validateArea(
-                level, originX, originZ, previousGenerationVersion
+        // Determine previous generation information.
+        var matchingGeneration = existing.filter(
+                state -> state.matchesLocation(
+                        dimension,
+                        originX,
+                        originZ
+                )
         );
 
-        savedData.setBoardGeneration(new MineopolySavedData.BoardGeneration(
-                dimension,
-                originX,
-                originZ,
-                MineopolyWorldConfig.GENERATION_VERSION,
-                false
-        ));
+        int previousGenerationVersion =
+                matchingGeneration
+                        .map(MineopolySavedData.BoardGeneration::version)
+                        .orElse(0);
 
-        int placed = BoardWorldGenerator.generateValidated(level, originX, originZ);
-        savedData.setBoardGeneration(new MineopolySavedData.BoardGeneration(
-                dimension,
+        boolean recoveringIncompleteGeneration =
+                matchingGeneration
+                        .map(state -> !state.complete())
+                        .orElse(false);
+
+        /*
+         * Validate the complete board area before modifying blocks.
+         *
+         * Existing incomplete generations are allowed to recover
+         * according to BoardWorldGenerator's validation rules.
+         */
+        BoardWorldGenerator.validateArea(
+                level,
                 originX,
                 originZ,
-                MineopolyWorldConfig.GENERATION_VERSION,
-                true
-        ));
+                previousGenerationVersion,
+                recoveringIncompleteGeneration
+        );
+
+        /*
+         * Mark generation incomplete before placing blocks.
+         *
+         * If generation fails, the saved state remains incomplete
+         * and can be recovered on the next attempt.
+         */
+        savedData.setBoardGeneration(
+                new MineopolySavedData.BoardGeneration(
+                        dimension,
+                        originX,
+                        originZ,
+                        MineopolyWorldConfig.GENERATION_VERSION,
+                        false
+                )
+        );
+
+        // Generate the board using the existing generator.
+        int placed = BoardWorldGenerator.generateValidated(
+                level,
+                originX,
+                originZ
+        );
+
+        // Mark generation complete only after successful generation.
+        savedData.setBoardGeneration(
+                new MineopolySavedData.BoardGeneration(
+                        dimension,
+                        originX,
+                        originZ,
+                        MineopolyWorldConfig.GENERATION_VERSION,
+                        true
+                )
+        );
+
         return new GenerationResult(placed, false);
     }
 
+    /**
+     * Resets the registered MINEOPOLY board.
+     *
+     * Only the saved board footprint is cleared.
+     * Surrounding terrain is not intentionally modified.
+     */
     public static int resetBoard(
             ServerLevel level,
             MineopolySavedData savedData
     ) {
+
         Objects.requireNonNull(level, "World cannot be null");
         Objects.requireNonNull(savedData, "Saved data cannot be null");
-        MineopolySavedData.BoardGeneration generation = savedData.getBoardGeneration()
-                .orElseThrow(() -> new IllegalStateException(
-                        "No MINEOPOLY board is registered in this world."
-                ));
-        if (!generation.dimension().equals(level.dimension().toString())
-                || generation.version() > MineopolyWorldConfig.GENERATION_VERSION) {
+
+        // Only allow reset in the dedicated dimension.
+        requireMineopolyDimension(level);
+
+        MineopolySavedData.BoardGeneration generation =
+                savedData.getBoardGeneration()
+                        .orElseThrow(
+                                () -> new IllegalStateException(
+                                        "No MINEOPOLY board is registered."
+                                )
+                        );
+
+        // Ensure saved generation belongs to this dimension.
+        if (!generation.dimension().equals(
+                level.dimension().toString()
+        ) || generation.version() >
+                MineopolyWorldConfig.GENERATION_VERSION) {
+
             throw new IllegalStateException(
-                    "Run this command in the registered board dimension and use a matching mod version."
+                    "Run this command in the registered board dimension "
+                            + "and use a matching mod version."
             );
         }
 
-        MineopolyWorldBounds bounds = MineopolyWorldConfig.boundsAt(
-                generation.originX(), generation.originZ()
-        );
-        int boardY = com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL;
-        if (boardY < level.getMinY() || boardY + 3 >= level.getMaxY()) {
-            throw new IllegalStateException("Configured board elevation is outside this world's build height");
-        }
-        AABB footprint = new AABB(
-                bounds.minX(), boardY, bounds.minZ(),
-                bounds.maxXExclusive(), boardY + 3.0, bounds.maxZExclusive()
-        );
-        if (!level.getWorldBorder().isWithinBounds(footprint)) {
-            throw new IllegalArgumentException("Board footprint extends outside the world border");
+        MineopolyWorldBounds bounds =
+                MineopolyWorldConfig.boundsAt(
+                        generation.originX(),
+                        generation.originZ()
+                );
+
+        int boardY = BoardConfig.BOARD_Y_LEVEL;
+
+        // Validate build height.
+        if (boardY < level.getMinY()
+                || boardY + 3 >= level.getMaxY()) {
+
+            throw new IllegalStateException(
+                    "Configured board elevation is outside this world's build height"
+            );
         }
 
+        // Validate the reset footprint.
+        AABB footprint = new AABB(
+                bounds.minX(),
+                boardY,
+                bounds.minZ(),
+                bounds.maxXExclusive(),
+                boardY + 3.0,
+                bounds.maxZExclusive()
+        );
+
+        if (!level.getWorldBorder().isWithinBounds(footprint)) {
+
+            throw new IllegalArgumentException(
+                    "Board footprint extends outside the world border"
+            );
+        }
+
+        /*
+         * Delegate block removal to the existing generator.
+         *
+         * The generator retains responsibility for recognizing
+         * generated floors and tile signs.
+         */
         int removed = BoardWorldGenerator.clearGenerated(
                 level,
                 generation.originX(),
                 generation.originZ(),
-                generation.version()
+                generation.version(),
+                !generation.complete()
         );
+
+        // Clear saved registration only after successful reset.
         savedData.clearBoardGeneration();
+
         return removed;
+    }
+
+    /**
+     * Ensures that world operations only happen
+     * inside mineopoly:mineopoly.
+     */
+    private static void requireMineopolyDimension(
+            ServerLevel level
+    ) {
+
+        if (!MineopolyDimension.isMineopoly(level)) {
+
+            throw new IllegalArgumentException(
+                    "MINEOPOLY board operations are only permitted "
+                            + "inside the mineopoly:mineopoly dimension."
+            );
+        }
     }
 }

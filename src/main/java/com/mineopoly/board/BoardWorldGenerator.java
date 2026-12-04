@@ -103,7 +103,7 @@ public final class BoardWorldGenerator {
 
     /** Checks the complete footprint before any block is changed. */
     public static void validateArea(ServerLevel level, int originX, int originZ) {
-        validateArea(level, originX, originZ, 0);
+        validateArea(level, originX, originZ, 0, false);
     }
 
     /** Checks the footprint, allowing old generated blocks only for a saved old board. */
@@ -113,13 +113,29 @@ public final class BoardWorldGenerator {
             int originZ,
             int previousGenerationVersion
     ) {
+        validateArea(level, originX, originZ, previousGenerationVersion, false);
+    }
+
+    /**
+     * Checks the footprint, optionally tolerating an unmarked oak sign left by
+     * an interrupted generation that has a matching incomplete save record.
+     */
+    public static void validateArea(
+            ServerLevel level,
+            int originX,
+            int originZ,
+            int previousGenerationVersion,
+            boolean recoveringIncompleteGeneration
+    ) {
         Objects.requireNonNull(level, "World cannot be null");
         BoardManager board = new BoardManager();
+
         for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
             for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
                 BoardPosition position = new BoardPosition(chunkX, chunkZ);
                 int startX = position.toWorldBlockX(originX);
                 int startZ = position.toWorldBlockZ(originZ);
+
                 for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
                     for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
                         Block expected = expectedFloorBlock(
@@ -139,6 +155,7 @@ public final class BoardWorldGenerator {
                                         localX,
                                         localZ
                                 ));
+
                         if (!current.isAir() && !current.is(expected)
                                 && !previousBoardBlock) {
                             throw new IllegalStateException(
@@ -150,7 +167,11 @@ public final class BoardWorldGenerator {
                 }
             }
         }
-        validateSignPositions(level, board, originX, originZ, previousGenerationVersion);
+
+        validateSignPositions(
+                level, board, originX, originZ,
+                previousGenerationVersion, recoveringIncompleteGeneration
+        );
     }
 
     /** Places the board after validateArea has confirmed the footprint is safe. */
@@ -189,13 +210,29 @@ public final class BoardWorldGenerator {
             int originZ,
             int generationVersion
     ) {
-        validateArea(level, originX, originZ, generationVersion);
+        return clearGenerated(level, originX, originZ, generationVersion, false);
+    }
+
+    /** Clears a board, allowing recovery of an interrupted sign placement. */
+    public static int clearGenerated(
+            ServerLevel level,
+            int originX,
+            int originZ,
+            int generationVersion,
+            boolean recoveringIncompleteGeneration
+    ) {
+        validateArea(
+                level, originX, originZ, generationVersion,
+                recoveringIncompleteGeneration
+        );
+
         int removed = 0;
         for (int chunkZ = 0; chunkZ < BoardConfig.BOARD_SIZE_CHUNKS; chunkZ++) {
             for (int chunkX = 0; chunkX < BoardConfig.BOARD_SIZE_CHUNKS; chunkX++) {
                 BoardPosition position = new BoardPosition(chunkX, chunkZ);
                 int startX = position.toWorldBlockX(originX);
                 int startZ = position.toWorldBlockZ(originZ);
+
                 for (int localZ = 0; localZ < BLOCKS_PER_TILE; localZ++) {
                     for (int localX = 0; localX < BLOCKS_PER_TILE; localX++) {
                         BlockPos floor = new BlockPos(
@@ -213,13 +250,26 @@ public final class BoardWorldGenerator {
         }
 
         BoardManager board = new BoardManager();
+
         for (BoardTile tile : board.getTiles()) {
             BlockPos signPos = signPosition(originX, originZ, tile);
-            if (isMineopolySign(level, signPos)) {
-                level.setBlock(signPos, Blocks.AIR.defaultBlockState(), 3);
+
+            boolean mineopolySign = isMineopolySign(level, signPos);
+
+            boolean interruptedOakSign = recoveringIncompleteGeneration
+                    && level.getBlockState(signPos).is(Blocks.OAK_SIGN)
+                    && level.getBlockEntity(signPos) instanceof SignBlockEntity;
+
+            if (mineopolySign || interruptedOakSign) {
+                level.setBlock(
+                        signPos,
+                        Blocks.AIR.defaultBlockState(),
+                        3
+                );
                 removed++;
             }
         }
+
         return removed;
     }
 
@@ -229,6 +279,21 @@ public final class BoardWorldGenerator {
                 BoardConfig.BOARD_Y_LEVEL + 1,
                 originZ + tile.position().z() * BLOCKS_PER_TILE + 2
         );
+    }
+
+    /** Rotation that points each tile label toward the center of the board. */
+    static int signRotation(BoardTile tile) {
+        int last = BoardConfig.BOARD_SIZE_CHUNKS - 1;
+        if (tile.index() < last) {
+            return 0; // North edge faces south.
+        }
+        if (tile.index() < last * 2) {
+            return 4; // East edge faces west.
+        }
+        if (tile.index() < last * 3) {
+            return 8; // South edge faces north.
+        }
+        return 12; // West edge faces east.
     }
 
     static List<String> signLines(
@@ -278,20 +343,33 @@ public final class BoardWorldGenerator {
             BoardManager board,
             int originX,
             int originZ,
-            int previousGenerationVersion
+            int previousGenerationVersion,
+            boolean recoveringIncompleteGeneration
     ) {
         PropertyBoardMapping propertyMapping = PropertyBoardMapping.create(board);
-        SpecialPropertyBoardMapping specialMapping = SpecialPropertyBoardMapping.create(board);
+        SpecialPropertyBoardMapping specialMapping =
+                SpecialPropertyBoardMapping.create(board);
+
         for (BoardTile tile : board.getTiles()) {
             BlockPos signPos = signPosition(originX, originZ, tile);
             var state = level.getBlockState(signPos);
+
             if (state.isAir() && level.getBlockState(signPos.above()).isAir()) {
                 continue;
             }
-            if (previousGenerationVersion > 0
-                    && isMineopolySign(level, signPos)) {
+
+            if (previousGenerationVersion > 0 && isMineopolySign(level, signPos)) {
                 continue;
             }
+
+            // A matching incomplete generation record makes an ordinary oak sign
+            // at an expected tile-sign position a possible interrupted placement.
+            if (recoveringIncompleteGeneration
+                    && state.is(Blocks.OAK_SIGN)
+                    && level.getBlockEntity(signPos) instanceof SignBlockEntity) {
+                continue;
+            }
+
             throw new IllegalStateException(
                     "Board generation would overwrite a block at tile-sign position "
                             + signPos
@@ -329,7 +407,7 @@ public final class BoardWorldGenerator {
         for (BoardTile tile : board.getTiles()) {
             BlockPos signPos = signPosition(originX, originZ, tile);
             var signState = Blocks.OAK_SIGN.defaultBlockState()
-                    .setValue(StandingSignBlock.ROTATION, 0);
+                    .setValue(StandingSignBlock.ROTATION, signRotation(tile));
             level.setBlock(signPos, signState, 3);
             if (!(level.getBlockEntity(signPos) instanceof SignBlockEntity sign)) {
                 throw new IllegalStateException("Could not initialize board sign at " + signPos);

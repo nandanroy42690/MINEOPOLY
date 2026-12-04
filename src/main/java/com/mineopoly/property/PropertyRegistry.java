@@ -1,4 +1,3 @@
-
 package com.mineopoly.property;
 
 import com.mineopoly.board.PropertyGroup;
