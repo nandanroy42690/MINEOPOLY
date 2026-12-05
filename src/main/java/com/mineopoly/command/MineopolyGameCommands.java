@@ -852,7 +852,7 @@ public final class MineopolyGameCommands {
         }
         boolean moved = player.teleportTo(level, destination.x() + 0.5, destination.y(),
                 destination.z() + 0.5, Set.of(), player.getYRot(), player.getXRot(), false);
-        String tileName = tile.type().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        String tileName = com.mineopoly.board.BoardTileLabel.forIndex(tileIndex);
         return moved ? " | Board token moved to tile " + (tileIndex + 1) + " (" + tileName + ")."
                 : " | Board token could not move to the landing tile.";
     }
