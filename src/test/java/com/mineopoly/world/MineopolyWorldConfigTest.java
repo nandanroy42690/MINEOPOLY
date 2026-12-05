@@ -71,4 +71,10 @@ class MineopolyWorldConfigTest {
                 () -> MineopolyWorldConfig.tileCenterAt(1, 0,
                         new com.mineopoly.board.BoardPosition(0, 0)));
     }
+
+    @Test
+    void plateauSitsImmediatelyBelowTheBoardFloor() {
+        assertEquals(com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL - 1,
+                MineopolyWorldConfig.PLATEAU_Y_LEVEL);
+    }
 }

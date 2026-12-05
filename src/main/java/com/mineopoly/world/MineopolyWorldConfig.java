@@ -10,6 +10,7 @@ public final class MineopolyWorldConfig {
     public static final int GENERATION_VERSION = 9;
     public static final int BOARD_WIDTH_BLOCKS =
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
+    public static final int PLATEAU_Y_LEVEL = BoardConfig.BOARD_Y_LEVEL - 1;
 
     public record BoardSpawn(int x, int y, int z) { }
 

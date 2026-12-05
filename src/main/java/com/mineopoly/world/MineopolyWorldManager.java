@@ -329,7 +329,7 @@ public final class MineopolyWorldManager {
 
     private static void validatePlateauArea(ServerLevel level, int originX, int originZ,
             boolean prepared) {
-        int y = BoardConfig.BOARD_Y_LEVEL - 1;
+        int y = MineopolyWorldConfig.PLATEAU_Y_LEVEL;
         for (int z = 0; z < BoardConfig.BOARD_SIZE_BLOCKS; z++) {
             for (int x = 0; x < BoardConfig.BOARD_SIZE_BLOCKS; x++) {
                 var state = level.getBlockState(new BlockPos(originX + x, y, originZ + z));
