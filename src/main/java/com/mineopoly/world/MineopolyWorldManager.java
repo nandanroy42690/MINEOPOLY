@@ -6,6 +6,8 @@ import com.mineopoly.board.BoardConfig;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
 
 import java.util.Objects;
 
@@ -147,6 +149,11 @@ public final class MineopolyWorldManager {
                 recoveringIncompleteGeneration
         );
 
+        // Prepare an owned support plateau below the board, only over air.
+        // The distinct block and saved flag make reset/recovery unambiguous.
+        validatePlateauArea(level, originX, originZ, matchingGeneration
+                .map(MineopolySavedData.BoardGeneration::plateauPrepared).orElse(false));
+
         /*
          * Mark generation incomplete before placing blocks.
          *
@@ -159,9 +166,17 @@ public final class MineopolyWorldManager {
                         originX,
                         originZ,
                         MineopolyWorldConfig.GENERATION_VERSION,
-                        false
+                        false,
+                        true
                 )
         );
+
+        for (int z = 0; z < BoardConfig.BOARD_SIZE_BLOCKS; z++) {
+            for (int x = 0; x < BoardConfig.BOARD_SIZE_BLOCKS; x++) {
+                level.setBlock(new BlockPos(originX + x, BoardConfig.BOARD_Y_LEVEL - 1,
+                        originZ + z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            }
+        }
 
         // Generate the board using the existing generator.
         int placed = BoardWorldGenerator.generateValidated(
@@ -177,6 +192,7 @@ public final class MineopolyWorldManager {
                         originX,
                         originZ,
                         MineopolyWorldConfig.GENERATION_VERSION,
+                        true,
                         true
                 )
         );
@@ -269,6 +285,20 @@ public final class MineopolyWorldManager {
                 !generation.complete()
         );
 
+        if (generation.plateauPrepared()) {
+            validatePlateauArea(level, generation.originX(), generation.originZ(), true);
+            for (int z = 0; z < BoardConfig.BOARD_SIZE_BLOCKS; z++) {
+                for (int x = 0; x < BoardConfig.BOARD_SIZE_BLOCKS; x++) {
+                    BlockPos pos = new BlockPos(generation.originX() + x,
+                            BoardConfig.BOARD_Y_LEVEL - 1, generation.originZ() + z);
+                    if (level.getBlockState(pos).is(Blocks.STONE_BRICKS)) {
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                        removed++;
+                    }
+                }
+            }
+        }
+
         // Clear saved registration only after successful reset.
         savedData.clearBoardGeneration();
 
@@ -289,6 +319,20 @@ public final class MineopolyWorldManager {
                     "MINEOPOLY board operations are only permitted "
                             + "inside the mineopoly:mineopoly dimension."
             );
+        }
+    }
+
+    private static void validatePlateauArea(ServerLevel level, int originX, int originZ,
+            boolean prepared) {
+        int y = BoardConfig.BOARD_Y_LEVEL - 1;
+        for (int z = 0; z < BoardConfig.BOARD_SIZE_BLOCKS; z++) {
+            for (int x = 0; x < BoardConfig.BOARD_SIZE_BLOCKS; x++) {
+                var state = level.getBlockState(new BlockPos(originX + x, y, originZ + z));
+                if (!state.isAir() && !(prepared && state.is(Blocks.STONE_BRICKS))) {
+                    throw new IllegalStateException("Plateau area is occupied at "
+                            + (originX + x) + ", " + y + ", " + (originZ + z));
+                }
+            }
         }
     }
 }

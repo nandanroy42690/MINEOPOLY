@@ -32,8 +32,12 @@ public final class MineopolySavedData extends SavedData {
             int originX,
             int originZ,
             int version,
-            boolean complete
+            boolean complete,
+            boolean plateauPrepared
     ) {
+        public BoardGeneration(String dimension, int originX, int originZ, int version, boolean complete) {
+            this(dimension, originX, originZ, version, complete, false);
+        }
         public static final Codec<BoardGeneration> CODEC =
                 RecordCodecBuilder.create(instance -> instance.group(
                         Codec.STRING.fieldOf("dimension")
@@ -45,7 +49,9 @@ public final class MineopolySavedData extends SavedData {
                         Codec.INT.fieldOf("version")
                                 .forGetter(BoardGeneration::version),
                         Codec.BOOL.fieldOf("complete")
-                                .forGetter(BoardGeneration::complete)
+                                .forGetter(BoardGeneration::complete),
+                        Codec.BOOL.optionalFieldOf("plateau_prepared", false)
+                                .forGetter(BoardGeneration::plateauPrepared)
                 ).apply(instance, BoardGeneration::new));
 
         public boolean matches(String dimension, int originX, int originZ, int version) {
