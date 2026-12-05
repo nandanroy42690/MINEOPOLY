@@ -108,7 +108,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|status|scoreboard|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -167,6 +167,35 @@ public final class MineopolyGameCommands {
                                         return 0;
                                     }
                                 }))
+                                .then(Commands.literal("scoreboard").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var session = manager(source).getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException(
+                                                        "You are not in a MINEOPOLY game."));
+                                        var players = MineopolyServer.getPlayerManager(source.getServer());
+                                        var economy = MineopolyServer.getEconomyManager(source.getServer());
+                                        source.sendSuccess(() -> Component.literal("MINEOPOLY scoreboard | "
+                                                + session.status()).withStyle(ChatFormatting.GOLD), false);
+                                        for (UUID id : session.playerIds()) {
+                                            String name = players.getPlayer(id)
+                                                    .map(player -> player.username() + " [" + player.color() + "]")
+                                                    .orElse(id.toString());
+                                            Integer position = session.playerPositions().get(id);
+                                            String marker = id.equals(session.currentPlayerId()) ? "  < TURN" : "";
+                                            String row = name + " | balance: $"
+                                                    + economy.getBalance(id).orElse(0)
+                                                    + (position == null ? "" : " | tile: " + (position + 1))
+                                                    + marker;
+                                            source.sendSuccess(() -> Component.literal(row), false);
+                                        }
+                                        return session.playerIds().size();
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
                                 .then(Commands.literal("start").executes(context -> hostAction(context,
                                         GameSessionManager::start)))
                                 .then(Commands.literal("pause").executes(context -> hostAction(context,
@@ -211,12 +240,18 @@ public final class MineopolyGameCommands {
                                                     + "): use /mineopoly game buy or auction";
                                         }
                                         String rentMessage = rentMessage(turn, source);
+                                        String movementMessage = turn.movement()
+                                                .map(movement -> " | moved " + (movement.movement().startingIndex() + 1)
+                                                        + " → " + (movement.movement().destinationIndex() + 1)
+                                                        + " (" + movement.movement().distance() + " spaces)")
+                                                .orElse(" | no movement");
                                         String message = "Dice: " + turn.diceRoll().firstDie()
                                                 + " + " + turn.diceRoll().secondDie()
                                                 + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
                                                 + " | landing: " + turn.landing().outcome()
                                                 + " | special property: " + turn.specialProperty().outcome()
                                                 + " | next: " + turn.nextPlayerId()
+                                                + movementMessage
                                                 + cardMessage
                                                 + jailMessage
                                                 + purchaseMessage
