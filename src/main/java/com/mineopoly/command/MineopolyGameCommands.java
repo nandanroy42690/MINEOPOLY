@@ -278,8 +278,14 @@ public final class MineopolyGameCommands {
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var turn = manager.playTurn(session.id(), playerId);
                                         String debtMessage = manager.getPendingDebt(session.id())
-                                                .map(debt -> " | debt due: " + debt.amount()
-                                                        + " coins; sell buildings or mortgage assets, then /mineopoly game settle or bankrupt")
+                                                .map(debt -> " | DEBT: "
+                                                        + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                                                                debt.debtorId())
+                                                        + " owes " + debt.amount() + " coins"
+                                                        + (debt.creditorId() == null ? " to the bank" : " to "
+                                                                + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                                                                        debt.creditorId()))
+                                                        + "; sell buildings or mortgage assets, then /mineopoly game settle or bankrupt")
                                                 .orElse("");
                                         String cardMessage = turn.specialTile()
                                                 .map(tile -> tile.cardDraw() == null ? ""
@@ -443,7 +449,13 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var updated = manager.leave(session.id(), playerId);
-                                        source.sendSuccess(() -> render(updated, source), false);
+                                        String leaver = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId);
+                                        String winner = updated.winnerId() == null ? ""
+                                                : " Winner: " + playerLabel(
+                                                        MineopolyServer.getPlayerManager(source.getServer()),
+                                                        updated.winnerId()) + ".";
+                                        broadcastToSession(source, session, Component.literal(leaver
+                                                + " left the game. Status: " + updated.status() + "." + winner));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -725,14 +737,15 @@ public final class MineopolyGameCommands {
                     source.sendFailure(Component.literal(result.message()));
                     return 0;
                 }
-                source.sendSuccess(() -> Component.literal(result.message()), false);
+                broadcastToSession(source, session, Component.literal(result.message()));
             } else {
                 var result = manager.settleDebt(session.id(), playerId);
                 if (!result.successful()) {
                     source.sendFailure(Component.literal(result.message()));
                     return 0;
                 }
-                source.sendSuccess(() -> Component.literal("Debt paid: " + result.amount()), false);
+                broadcastToSession(source, session, Component.literal("Debt paid: " + result.amount()
+                        + " coins by " + playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId)));
             }
             return 1;
         } catch (Exception exception) {
