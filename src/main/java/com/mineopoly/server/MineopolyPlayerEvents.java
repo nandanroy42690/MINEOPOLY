@@ -38,5 +38,9 @@ public final class MineopolyPlayerEvents {
                     );
                 }
         );
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                MineopolyServer.getGameSessionManager(server)
+                        .pauseForDisconnect(handler.player.getUUID()));
     }
 }

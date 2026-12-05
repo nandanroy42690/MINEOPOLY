@@ -60,6 +60,20 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void disconnectingAnyParticipantPausesTheActiveSession() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+
+        var paused = sessions.pauseForDisconnect(guest).orElseThrow();
+
+        assertEquals(GameStatus.PAUSED, paused.status());
+        assertTrue(sessions.pauseForDisconnect(host).isEmpty());
+        assertTrue(sessions.pauseForDisconnect(UUID.randomUUID()).isEmpty());
+        assertEquals(GameStatus.IN_PROGRESS, sessions.resume(lobby.id(), host).status());
+    }
+
+    @Test
     void separateSessionsCanRunAtTheSameTimeButPlayersCannotDoubleJoin() {
         var first = sessions.create(host);
         sessions.join(first.id(), guest);

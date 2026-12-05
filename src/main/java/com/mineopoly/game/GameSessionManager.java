@@ -453,6 +453,16 @@ public final class GameSessionManager {
         return view(session);
     }
 
+    /** Pauses an in-progress session when any participant disconnects. */
+    public synchronized Optional<SessionView> pauseForDisconnect(UUID playerId) {
+        UUID sessionId = playerSessions.get(Objects.requireNonNull(playerId));
+        Session session = sessionId == null ? null : sessions.get(sessionId);
+        if (session == null || session.status != GameStatus.IN_PROGRESS) return Optional.empty();
+        session.status = GameStatus.PAUSED;
+        persist();
+        return Optional.of(view(session));
+    }
+
     public synchronized SessionView resume(UUID sessionId, UUID actorId) {
         Session session = requireHost(sessionId, actorId);
         if (session.status != GameStatus.PAUSED) {
