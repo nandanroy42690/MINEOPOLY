@@ -58,4 +58,15 @@ class MineopolyWorldPersistenceTest {
 
         assertTrue(saved.getBoardGeneration().isEmpty());
     }
+
+    @Test
+    void legacyBoardGenerationDefaultsToNoOwnedPlateau() {
+        var json = com.google.gson.JsonParser.parseString("""
+                {"board_generation":{"dimension":"mineopoly:mineopoly","origin_x":0,
+                "origin_z":0,"version":9,"complete":true}}
+                """);
+        var restored = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+
+        assertTrue(!restored.getBoardGeneration().orElseThrow().plateauPrepared());
+    }
 }

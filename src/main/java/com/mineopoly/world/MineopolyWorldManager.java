@@ -277,6 +277,11 @@ public final class MineopolyWorldManager {
          * The generator retains responsibility for recognizing
          * generated floors and tile signs.
          */
+        // Preflight every owned structure before changing either one, so a
+        // collision can never leave a half-reset board.
+        if (generation.plateauPrepared()) {
+            validatePlateauArea(level, generation.originX(), generation.originZ(), true);
+        }
         int removed = BoardWorldGenerator.clearGenerated(
                 level,
                 generation.originX(),
@@ -286,7 +291,6 @@ public final class MineopolyWorldManager {
         );
 
         if (generation.plateauPrepared()) {
-            validatePlateauArea(level, generation.originX(), generation.originZ(), true);
             for (int z = 0; z < BoardConfig.BOARD_SIZE_BLOCKS; z++) {
                 for (int x = 0; x < BoardConfig.BOARD_SIZE_BLOCKS; x++) {
                     BlockPos pos = new BlockPos(generation.originX() + x,
