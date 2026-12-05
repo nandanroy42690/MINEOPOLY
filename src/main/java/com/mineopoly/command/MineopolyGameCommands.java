@@ -108,7 +108,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|scoreboard|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|status|scoreboard|leaderboard|assets|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -191,6 +191,73 @@ public final class MineopolyGameCommands {
                                             source.sendSuccess(() -> Component.literal(row), false);
                                         }
                                         return session.playerIds().size();
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
+                                .then(Commands.literal("leaderboard").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var session = manager(source).getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException(
+                                                        "You are not in a MINEOPOLY game."));
+                                        var players = MineopolyServer.getPlayerManager(source.getServer());
+                                        var economy = MineopolyServer.getEconomyManager(source.getServer());
+                                        var ranking = session.playerIds().stream()
+                                                .sorted(java.util.Comparator.comparingInt((UUID id) ->
+                                                        economy.getBalance(id).orElse(0)).reversed())
+                                                .toList();
+                                        source.sendSuccess(() -> Component.literal("Game leaderboard")
+                                                .withStyle(ChatFormatting.GOLD), false);
+                                        for (int index = 0; index < ranking.size(); index++) {
+                                            UUID id = ranking.get(index);
+                                            int rank = index + 1;
+                                            String name = players.getPlayer(id)
+                                                    .map(player -> player.username() + " [" + player.color() + "]")
+                                                    .orElse(id.toString());
+                                            int balance = economy.getBalance(id).orElse(0);
+                                            source.sendSuccess(() -> Component.literal(rank
+                                                    + ". " + name + " — $" + balance), false);
+                                        }
+                                        return ranking.size();
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
+                                .then(Commands.literal("assets").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var session = manager(source).getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException(
+                                                        "You are not in a MINEOPOLY game."));
+                                        var ownership = MineopolyServer.getOwnershipManager(source.getServer());
+                                        var development = MineopolyServer.getSavedData(source.getServer())
+                                                .getDevelopmentStates().stream().collect(
+                                                        java.util.stream.Collectors.toMap(
+                                                                com.mineopoly.property.PropertyDevelopmentManager.DevelopmentSnapshot::propertyId,
+                                                                state -> state, (first, second) -> second));
+                                        var assets = com.mineopoly.property.PurchasableRegistry.getAll().stream()
+                                                .filter(asset -> ownership.isOwnedBy(asset.id(), playerId)).toList();
+                                        source.sendSuccess(() -> Component.literal("Your properties in game "
+                                                + session.id()).withStyle(ChatFormatting.GOLD), false);
+                                        if (assets.isEmpty()) {
+                                            source.sendSuccess(() -> Component.literal("You own no properties."), false);
+                                        }
+                                        for (var asset : assets) {
+                                            var state = development.get(asset.id());
+                                            int level = state == null ? 0 : state.buildingLevel();
+                                            String detail = state != null && state.mortgageValue() > 0
+                                                    ? " | MORTGAGED"
+                                                    : level == 5 ? " | hotel" : level > 0
+                                                            ? " | houses: " + level : "";
+                                            source.sendSuccess(() -> Component.literal(asset.displayName()
+                                                    + " [" + asset.id() + "]" + detail), false);
+                                        }
+                                        return assets.size();
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
                                         return 0;
