@@ -79,12 +79,13 @@ public final class MineopolyWorldManager {
                 );
             }
 
-            // Already generated using the current version.
-            if (state.complete()
-                    && state.version() ==
-                    MineopolyWorldConfig.GENERATION_VERSION) {
-
+            if (state.isReadyForGeneration(MineopolyWorldConfig.GENERATION_VERSION)) {
                 return new GenerationResult(0, true);
+            }
+            if (state.complete() && state.version() == MineopolyWorldConfig.GENERATION_VERSION
+                    && !state.plateauPrepared()) {
+                throw new IllegalStateException("This board predates the tracked support plateau. "
+                        + "Run /mineopoly board reset confirm, then generate it again.");
             }
         }
 

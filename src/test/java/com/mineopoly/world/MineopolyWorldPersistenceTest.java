@@ -68,5 +68,18 @@ class MineopolyWorldPersistenceTest {
         var restored = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
 
         assertTrue(!restored.getBoardGeneration().orElseThrow().plateauPrepared());
+        assertTrue(!restored.getBoardGeneration().orElseThrow()
+                .isReadyForGeneration(MineopolyWorldConfig.GENERATION_VERSION));
+    }
+
+    @Test
+    void plateauPreparedBoardIsReadyOnlyWhenCompleteAndAtCurrentVersion() {
+        var ready = new MineopolySavedData.BoardGeneration(
+                "mineopoly:mineopoly", 0, 0, MineopolyWorldConfig.GENERATION_VERSION, true, true);
+        var incomplete = new MineopolySavedData.BoardGeneration(
+                "mineopoly:mineopoly", 0, 0, MineopolyWorldConfig.GENERATION_VERSION, false, true);
+
+        assertTrue(ready.isReadyForGeneration(MineopolyWorldConfig.GENERATION_VERSION));
+        assertTrue(!incomplete.isReadyForGeneration(MineopolyWorldConfig.GENERATION_VERSION));
     }
 }

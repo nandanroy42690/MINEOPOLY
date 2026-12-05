@@ -64,6 +64,10 @@ public final class MineopolySavedData extends SavedData {
                     && this.originX == originX
                     && this.originZ == originZ;
         }
+
+        public boolean isReadyForGeneration(int currentVersion) {
+            return complete && version == currentVersion && plateauPrepared;
+        }
     }
 
     private static final Codec<UUID> UUID_CODEC =
