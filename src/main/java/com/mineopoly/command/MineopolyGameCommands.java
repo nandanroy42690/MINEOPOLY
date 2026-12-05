@@ -324,8 +324,8 @@ public final class MineopolyGameCommands {
                                                 + purchaseMessage
                                                 + rentMessage
                                                 + debtMessage;
-                                        source.sendSuccess(() -> Component.literal(message)
-                                                .withStyle(ChatFormatting.GREEN), false);
+                                        broadcastToSession(source, session, Component.literal(message)
+                                                .withStyle(ChatFormatting.GREEN));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -340,8 +340,8 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var property = manager.buyPendingProperty(session.id(), playerId);
-                                        source.sendSuccess(() -> Component.literal("Purchased "
-                                                + property.propertyId() + "."), false);
+                                        broadcastToSession(source, session, Component.literal("Purchased "
+                                                + property.propertyId() + " for " + playerId + "."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -401,7 +401,8 @@ public final class MineopolyGameCommands {
                                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                                         var result = manager.completeAuction(session.id(), playerId,
                                                                 StringArgumentType.getString(context, "property"));
-                                                        source.sendSuccess(() -> Component.literal(result.message()), false);
+                                                        broadcastToSession(source, session,
+                                                                Component.literal(result.message()));
                                                         return 1;
                                                     } catch (Exception exception) {
                                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -459,7 +460,12 @@ public final class MineopolyGameCommands {
                                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                                         UUID winnerId = EntityArgument.getPlayer(context, "winner").getUUID();
                                                         var updated = manager(source).finish(session.id(), hostId, winnerId);
-                                                        source.sendSuccess(() -> render(updated, source), false);
+                                                        String winner = MineopolyServer.getPlayerManager(source.getServer())
+                                                                .getPlayer(winnerId)
+                                                                .map(com.mineopoly.player.MineopolyPlayer::username)
+                                                                .orElse(winnerId.toString());
+                                                        broadcastToSession(source, session,
+                                                                Component.literal("Game finished. Winner: " + winner + "."));
                                                         return 1;
                                                     } catch (Exception exception) {
                                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -660,9 +666,9 @@ public final class MineopolyGameCommands {
             var offer = manager.offerTrade(session.id(), sellerId, buyerId,
                     StringArgumentType.getString(context, "property"),
                     IntegerArgumentType.getInteger(context, "price"));
-            source.sendSuccess(() -> Component.literal("Trade offer sent to " + buyerId
+            broadcastToSession(source, session, Component.literal("Trade offer sent to " + buyerId
                     + ": " + offer.propertyId() + " for " + offer.price()
-                    + " coins. They can /mineopoly game accepttrade or declinetrade."), false);
+                    + " coins. They can /mineopoly game accepttrade or declinetrade."));
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
@@ -686,7 +692,7 @@ public final class MineopolyGameCommands {
                     source.sendFailure(Component.literal(result.message()));
                     return 0;
                 }
-                source.sendSuccess(() -> Component.literal(result.message()), false);
+                broadcastToSession(source, session, Component.literal(result.message()));
             } else {
                 manager.declineTrade(session.id(), playerId);
                 source.sendSuccess(() -> Component.literal("Trade offer declined or cancelled."), false);
@@ -765,6 +771,17 @@ public final class MineopolyGameCommands {
         return players.getPlayer(playerId)
                 .map(player -> player.username() + " (" + player.color().name() + ")")
                 .orElse(playerId.toString());
+    }
+
+    private static void broadcastToSession(
+            net.minecraft.commands.CommandSourceStack source,
+            GameSessionManager.SessionView session,
+            Component message
+    ) {
+        for (UUID participantId : session.playerIds()) {
+            var participant = source.getServer().getPlayerList().getPlayer(participantId);
+            if (participant != null) participant.sendSystemMessage(message);
+        }
     }
 
     private static String rentMessage(
