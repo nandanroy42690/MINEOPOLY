@@ -5,6 +5,7 @@ import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.server.MineopolyServer;
 import com.mineopoly.world.MineopolyWorldConfig;
 import com.mineopoly.world.MineopolyWorldManager;
+import com.mineopoly.world.MineopolyDimension;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -275,11 +276,14 @@ public final class MineopolyGameCommands {
                                 .then(Commands.literal("roll").executes(context -> {
                                     var source = context.getSource();
                                     try {
-                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var player = source.getPlayerOrException();
+                                        UUID playerId = player.getUUID();
                                         var manager = manager(source);
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var turn = manager.playTurn(session.id(), playerId);
+                                        int finalTile = manager.getPosition(session.id(), playerId).orElseThrow();
+                                        String tokenMessage = moveTokenToTile(source, player, finalTile);
                                         String debtMessage = manager.getPendingDebt(session.id())
                                                 .map(debt -> " | DEBT: "
                                                         + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
@@ -324,6 +328,7 @@ public final class MineopolyGameCommands {
                                         String message = "Dice: " + turn.diceRoll().firstDie()
                                                 + " + " + turn.diceRoll().secondDie()
                                                 + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
+                                                + tokenMessage
                                                 + " | landing: " + turn.landing().outcome()
                                                 + " | special property: " + turn.specialProperty().outcome()
                                                 + " | next: " + turn.nextPlayerId()
@@ -811,6 +816,38 @@ public final class MineopolyGameCommands {
             var participant = source.getServer().getPlayerList().getPlayer(participantId);
             if (participant != null) participant.sendSystemMessage(message);
         }
+    }
+
+    private static String moveTokenToTile(
+            net.minecraft.commands.CommandSourceStack source,
+            net.minecraft.server.level.ServerPlayer player,
+            int tileIndex
+    ) {
+        if (!player.level().dimension().equals(MineopolyDimension.KEY)) return "";
+        var generation = MineopolyServer.getSavedData(source.getServer()).getBoardGeneration()
+                .filter(com.mineopoly.data.MineopolySavedData.BoardGeneration::complete)
+                .filter(saved -> saved.dimension().equals(MineopolyDimension.KEY.toString()));
+        if (generation.isEmpty()) return " | No generated board is available for token movement.";
+
+        var level = MineopolyDimension.getLevel(source.getServer());
+        if (level == null) return " | MINEOPOLY dimension is unavailable.";
+        var tile = new com.mineopoly.board.BoardManager().getTile(tileIndex);
+        var destination = MineopolyWorldConfig.tileCenterAt(
+                generation.get().originX(), generation.get().originZ(), tile.position());
+        var feet = new BlockPos(destination.x(), destination.y(), destination.z());
+        var floor = feet.below();
+        if (!level.getWorldBorder().isWithinBounds(new AABB(
+                    feet.getX() + 0.2, feet.getY(), feet.getZ() + 0.2,
+                    feet.getX() + 0.8, feet.getY() + 1.8, feet.getZ() + 0.8))
+                || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
+                || !level.getBlockState(feet).isAir()
+                || !level.getBlockState(feet.above()).isAir()) {
+            return " | Board token could not move: landing tile is blocked.";
+        }
+        boolean moved = player.teleportTo(level, destination.x() + 0.5, destination.y(),
+                destination.z() + 0.5, Set.of(), player.getYRot(), player.getXRot(), false);
+        return moved ? " | Board token moved to tile " + (tileIndex + 1) + "."
+                : " | Board token could not move to the landing tile.";
     }
 
     private static String rentMessage(

@@ -41,4 +41,11 @@ class MineopolyWorldConfigTest {
                 MineopolyWorldConfig.spawnAt(160, 112)
         );
     }
+
+    @Test
+    void tileCenterUsesBoardRelativeCoordinates() {
+        assertEquals(new MineopolyWorldConfig.BoardSpawn(200, 81, 152),
+                MineopolyWorldConfig.tileCenterAt(160, 112,
+                        new com.mineopoly.board.BoardPosition(2, 2)));
+    }
 }

@@ -1,6 +1,9 @@
 package com.mineopoly.world;
 
 import com.mineopoly.board.BoardConfig;
+import com.mineopoly.board.BoardPosition;
+
+import java.util.Objects;
 
 /** Fixed physical-generation settings for a MINEOPOLY board. */
 public final class MineopolyWorldConfig {
@@ -38,6 +41,19 @@ public final class MineopolyWorldConfig {
                 originX + BoardConfig.CHUNK_SIZE_BLOCKS + 12,
                 BoardConfig.BOARD_Y_LEVEL + 1,
                 originZ + BoardConfig.CHUNK_SIZE_BLOCKS + 12
+        );
+    }
+
+    /** Returns a safe-standing coordinate at the center of a logical board tile. */
+    public static BoardSpawn tileCenterAt(int originX, int originZ, BoardPosition position) {
+        boundsAt(originX, originZ);
+        Objects.requireNonNull(position, "Board position cannot be null");
+        return new BoardSpawn(
+                originX + position.x() * BoardConfig.CHUNK_SIZE_BLOCKS
+                        + BoardConfig.CHUNK_SIZE_BLOCKS / 2,
+                BoardConfig.BOARD_Y_LEVEL + 1,
+                originZ + position.z() * BoardConfig.CHUNK_SIZE_BLOCKS
+                        + BoardConfig.CHUNK_SIZE_BLOCKS / 2
         );
     }
 }
