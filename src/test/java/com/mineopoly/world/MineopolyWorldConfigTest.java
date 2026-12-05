@@ -48,4 +48,27 @@ class MineopolyWorldConfigTest {
                 MineopolyWorldConfig.tileCenterAt(160, 112,
                         new com.mineopoly.board.BoardPosition(2, 2)));
     }
+
+    @Test
+    void tileCenterMapsBoardCornersToTheCentersOfTheirChunks() {
+        int last = com.mineopoly.board.BoardConfig.BOARD_SIZE_CHUNKS - 1;
+        int halfChunk = com.mineopoly.board.BoardConfig.CHUNK_SIZE_BLOCKS / 2;
+        int boardEnd = com.mineopoly.board.BoardConfig.BOARD_SIZE_CHUNKS
+                * com.mineopoly.board.BoardConfig.CHUNK_SIZE_BLOCKS;
+
+        assertEquals(new MineopolyWorldConfig.BoardSpawn(halfChunk, 81, halfChunk),
+                MineopolyWorldConfig.tileCenterAt(0, 0,
+                        new com.mineopoly.board.BoardPosition(0, 0)));
+        assertEquals(new MineopolyWorldConfig.BoardSpawn(boardEnd - halfChunk, 81,
+                        boardEnd - halfChunk),
+                MineopolyWorldConfig.tileCenterAt(0, 0,
+                        new com.mineopoly.board.BoardPosition(last, last)));
+    }
+
+    @Test
+    void tileCenterRejectsMisalignedBoardOrigin() {
+        assertThrows(IllegalArgumentException.class,
+                () -> MineopolyWorldConfig.tileCenterAt(1, 0,
+                        new com.mineopoly.board.BoardPosition(0, 0)));
+    }
 }

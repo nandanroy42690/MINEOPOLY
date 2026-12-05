@@ -841,12 +841,18 @@ public final class MineopolyGameCommands {
                     feet.getX() + 0.8, feet.getY() + 1.8, feet.getZ() + 0.8))
                 || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
                 || !level.getBlockState(feet).isAir()
-                || !level.getBlockState(feet.above()).isAir()) {
+                || !level.getFluidState(feet).isEmpty()
+                || !level.getBlockState(feet.above()).isAir()
+                || !level.getFluidState(feet.above()).isEmpty()
+                || level.getBlockState(floor).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                || level.getBlockState(floor).is(net.minecraft.world.level.block.Blocks.CAMPFIRE)
+                || level.getBlockState(floor).is(net.minecraft.world.level.block.Blocks.SOUL_CAMPFIRE)) {
             return " | Board token could not move: landing tile is blocked.";
         }
         boolean moved = player.teleportTo(level, destination.x() + 0.5, destination.y(),
                 destination.z() + 0.5, Set.of(), player.getYRot(), player.getXRot(), false);
-        return moved ? " | Board token moved to tile " + (tileIndex + 1) + "."
+        String tileName = tile.type().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return moved ? " | Board token moved to tile " + (tileIndex + 1) + " (" + tileName + ")."
                 : " | Board token could not move to the landing tile.";
     }
 
