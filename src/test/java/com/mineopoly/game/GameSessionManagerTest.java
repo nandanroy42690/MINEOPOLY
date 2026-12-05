@@ -74,6 +74,25 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void disconnectPauseSurvivesPersistenceAndCanResume() {
+        var saved = new MineopolySavedData();
+        players.getPlayers().forEach(saved::savePlayer);
+        var economy = new EconomyManager(players, saved);
+        var ownership = new OwnershipManager(players, saved);
+        var running = new GameSessionManager(players, economy, ownership, saved);
+        var lobby = running.create(host);
+        running.join(lobby.id(), guest);
+        running.start(lobby.id(), host);
+        running.pauseForDisconnect(guest);
+
+        var restored = new GameSessionManager(players,
+                new EconomyManager(players, saved), new OwnershipManager(players, saved), saved);
+        assertEquals(1, restored.restore(saved.getGameSessions()));
+        assertEquals(GameStatus.PAUSED, restored.get(lobby.id()).orElseThrow().status());
+        assertEquals(GameStatus.IN_PROGRESS, restored.resume(lobby.id(), host).status());
+    }
+
+    @Test
     void separateSessionsCanRunAtTheSameTimeButPlayersCannotDoubleJoin() {
         var first = sessions.create(host);
         sessions.join(first.id(), guest);
