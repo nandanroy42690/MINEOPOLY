@@ -57,6 +57,8 @@ The host can start or manage the session. Common commands include:
 | `/mineopoly game offertrade <property> <buyer> <price>` | Offer a property trade |
 | `/mineopoly game settle` | Pay a pending debt |
 | `/mineopoly game leave` | Leave a session |
+| `/mineopoly game pause` / `resume` | Pause or resume the session as host |
+| `/mineopoly game skipdisconnected` | Skip an offline active player from a paused session when no purchase, debt, trade, or auction is pending |
 
 Use `/mineopoly game` for the full in-game command summary. Game state and player/property data are persisted with the Minecraft world.
 

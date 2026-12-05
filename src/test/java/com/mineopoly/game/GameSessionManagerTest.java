@@ -108,6 +108,24 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void skipIsBlockedWhileAPropertyPurchaseIsPending() {
+        var saved = new MineopolySavedData();
+        var economy = new EconomyManager(players, saved);
+        var ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        manager.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurn(lobby.id(), host));
+    }
+
+    @Test
     void separateSessionsCanRunAtTheSameTimeButPlayersCannotDoubleJoin() {
         var first = sessions.create(host);
         sessions.join(first.id(), guest);

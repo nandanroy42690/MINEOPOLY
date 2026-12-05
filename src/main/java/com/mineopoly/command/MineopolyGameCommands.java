@@ -286,8 +286,15 @@ public final class MineopolyGameCommands {
                                             throw new IllegalStateException("The active player is online; no turn can be skipped.");
                                         }
                                         var updated = manager.skipDisconnectedTurn(session.id(), hostId);
+                                        boolean nextPlayerOffline = source.getServer().getPlayerList()
+                                                .getPlayer(updated.currentPlayerId()) == null;
+                                        if (nextPlayerOffline) {
+                                            updated = manager.pauseForDisconnect(updated.currentPlayerId()).orElse(updated);
+                                        }
                                         broadcastToSession(source, session, Component.literal(
-                                                "Disconnected turn skipped. Game resumed; next player: "
+                                                "Disconnected turn skipped. Game "
+                                                        + (nextPlayerOffline ? "paused again" : "resumed")
+                                                        + "; next player: "
                                                         + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
                                                                 updated.currentPlayerId())));
                                         return 1;
