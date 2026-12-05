@@ -13,6 +13,11 @@ public final class MineopolyPlayerEvents {
     private MineopolyPlayerEvents() {
     }
 
+    static String disconnectNotice(String playerName) {
+        return playerName + " disconnected. MINEOPOLY game paused; host can resume with "
+                + "/mineopoly game resume.";
+    }
+
     public static void registerEvents() {
 
         ServerPlayConnectionEvents.JOIN.register(
@@ -54,8 +59,18 @@ public final class MineopolyPlayerEvents {
                 }
         );
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                MineopolyServer.getGameSessionManager(server)
-                        .pauseForDisconnect(handler.player.getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            var disconnected = handler.player;
+            MineopolyServer.getGameSessionManager(server)
+                    .pauseForDisconnect(disconnected.getUUID())
+                    .ifPresent(session -> {
+                        var notice = net.minecraft.network.chat.Component.literal(
+                                disconnectNotice(disconnected.getName().getString()));
+                        for (var participantId : session.playerIds()) {
+                            var participant = server.getPlayerList().getPlayer(participantId);
+                            if (participant != null) participant.sendSystemMessage(notice);
+                        }
+                    });
+        });
     }
 }
