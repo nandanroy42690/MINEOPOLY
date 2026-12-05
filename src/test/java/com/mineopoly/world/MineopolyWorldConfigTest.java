@@ -99,4 +99,24 @@ class MineopolyWorldConfigTest {
         assertThrows(IllegalArgumentException.class,
                 () -> MineopolyWorldConfig.districtBiomeAt(-65, 0, 0, 0));
     }
+
+    @Test
+    void districtBiomeLayoutCoversAllFiveRegionsAndKeepsBoardPlains() {
+        assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
+                MineopolyWorldConfig.districtBiomeAt(-32, -32, 0, 0));
+        assertEquals(MineopolyWorldConfig.DistrictBiome.DESERT,
+                MineopolyWorldConfig.districtBiomeAt(224, -32, 0, 0));
+        assertEquals(MineopolyWorldConfig.DistrictBiome.SNOW,
+                MineopolyWorldConfig.districtBiomeAt(-32, 100, 0, 0));
+        assertEquals(MineopolyWorldConfig.DistrictBiome.OCEAN,
+                MineopolyWorldConfig.districtBiomeAt(224, 100, 0, 0));
+        assertEquals(MineopolyWorldConfig.DistrictBiome.PLAINS,
+                MineopolyWorldConfig.districtBiomeAt(100, 224, 0, 0));
+    }
+
+    @Test
+    void districtBiomeLayoutShiftsWithBoardOrigin() {
+        assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
+                MineopolyWorldConfig.districtBiomeAt(960, 960, 992, 992));
+    }
 }

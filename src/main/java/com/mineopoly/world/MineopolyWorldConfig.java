@@ -71,12 +71,14 @@ public final class MineopolyWorldConfig {
         }
         int xSide = worldX < originX ? 0 : worldX < originX + BOARD_WIDTH_BLOCKS ? 1 : 2;
         int zSide = worldZ < originZ ? 0 : worldZ < originZ + BOARD_WIDTH_BLOCKS ? 1 : 2;
+        if (xSide == 1 && zSide == 1) return DistrictBiome.PLAINS;
         return switch (zSide * 3 + xSide) {
             case 0, 6 -> DistrictBiome.FOREST;
             case 1, 7 -> DistrictBiome.PLAINS;
             case 2, 8 -> DistrictBiome.DESERT;
-            case 3, 5 -> DistrictBiome.SNOW;
-            default -> DistrictBiome.OCEAN;
+            case 3 -> DistrictBiome.SNOW;
+            case 5 -> DistrictBiome.OCEAN;
+            default -> DistrictBiome.PLAINS;
         };
     }
 
