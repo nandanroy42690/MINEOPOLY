@@ -77,4 +77,26 @@ class MineopolyWorldConfigTest {
         assertEquals(com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL - 1,
                 MineopolyWorldConfig.PLATEAU_Y_LEVEL);
     }
+
+    @Test
+    void landscapeBoundsProvideSymmetricMarginAroundBoard() {
+        assertEquals(new MineopolyWorldConfig.LandscapeBounds(-64, -64, 256, 256),
+                MineopolyWorldConfig.landscapeBoundsAt(0, 0));
+    }
+
+    @Test
+    void landscapeBoundsRejectCoordinateOverflow() {
+        assertThrows(IllegalArgumentException.class,
+                () -> MineopolyWorldConfig.landscapeBoundsAt(Integer.MAX_VALUE - 15, 0));
+    }
+
+    @Test
+    void districtBiomeSelectionIsStableAndRejectsOutsideCoordinates() {
+        assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
+                MineopolyWorldConfig.districtBiomeAt(-32, -32, 0, 0));
+        assertEquals(MineopolyWorldConfig.districtBiomeAt(240, 240, 0, 0),
+                MineopolyWorldConfig.districtBiomeAt(240, 240, 0, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> MineopolyWorldConfig.districtBiomeAt(-65, 0, 0, 0));
+    }
 }

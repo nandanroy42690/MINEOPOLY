@@ -11,8 +11,11 @@ public final class MineopolyWorldConfig {
     public static final int BOARD_WIDTH_BLOCKS =
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
     public static final int PLATEAU_Y_LEVEL = BoardConfig.BOARD_Y_LEVEL - 1;
+    public static final int LANDSCAPE_MARGIN_BLOCKS = 64;
 
     public record BoardSpawn(int x, int y, int z) { }
+    public record LandscapeBounds(int minX, int minZ, int maxXExclusive, int maxZExclusive) { }
+    public enum DistrictBiome { PLAINS, DESERT, FOREST, SNOW, OCEAN }
 
     private MineopolyWorldConfig() { }
 
@@ -43,6 +46,38 @@ public final class MineopolyWorldConfig {
                 BoardConfig.BOARD_Y_LEVEL + 1,
                 originZ + BoardConfig.CHUNK_SIZE_BLOCKS + 12
         );
+    }
+
+    /** Stable outer bounds for future deterministic terrain generation. */
+    public static LandscapeBounds landscapeBoundsAt(int originX, int originZ) {
+        MineopolyWorldBounds board = boundsAt(originX, originZ);
+        try {
+            return new LandscapeBounds(
+                    Math.subtractExact(board.minX(), LANDSCAPE_MARGIN_BLOCKS),
+                    Math.subtractExact(board.minZ(), LANDSCAPE_MARGIN_BLOCKS),
+                    Math.addExact(board.maxXExclusive(), LANDSCAPE_MARGIN_BLOCKS),
+                    Math.addExact(board.maxZExclusive(), LANDSCAPE_MARGIN_BLOCKS));
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException("Landscape bounds exceed world coordinates", exception);
+        }
+    }
+
+    /** Deterministic five-region landscape palette around the board footprint. */
+    public static DistrictBiome districtBiomeAt(int worldX, int worldZ, int originX, int originZ) {
+        LandscapeBounds bounds = landscapeBoundsAt(originX, originZ);
+        if (worldX < bounds.minX() || worldX >= bounds.maxXExclusive()
+                || worldZ < bounds.minZ() || worldZ >= bounds.maxZExclusive()) {
+            throw new IllegalArgumentException("Coordinate is outside the configured landscape");
+        }
+        int xSide = worldX < originX ? 0 : worldX < originX + BOARD_WIDTH_BLOCKS ? 1 : 2;
+        int zSide = worldZ < originZ ? 0 : worldZ < originZ + BOARD_WIDTH_BLOCKS ? 1 : 2;
+        return switch (zSide * 3 + xSide) {
+            case 0, 6 -> DistrictBiome.FOREST;
+            case 1, 7 -> DistrictBiome.PLAINS;
+            case 2, 8 -> DistrictBiome.DESERT;
+            case 3, 5 -> DistrictBiome.SNOW;
+            default -> DistrictBiome.OCEAN;
+        };
     }
 
     /** Returns a safe-standing coordinate at the center of a logical board tile. */
