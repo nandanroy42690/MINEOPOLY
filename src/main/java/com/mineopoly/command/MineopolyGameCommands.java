@@ -134,7 +134,10 @@ public final class MineopolyGameCommands {
                                                         UUID id = UUID.fromString(StringArgumentType.getString(context, "session"));
                                                         var session = manager(source).join(id,
                                                                 source.getPlayerOrException().getUUID());
-                                                        source.sendSuccess(() -> render(session, source), false);
+                                                        UUID joiningId = source.getPlayerOrException().getUUID();
+                                                        broadcastToSession(source, session, Component.literal(
+                                                                playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                                                                        joiningId) + " joined the game."));
                                                         return 1;
                                                     } catch (Exception exception) {
                                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -454,8 +457,13 @@ public final class MineopolyGameCommands {
                                                 : " Winner: " + playerLabel(
                                                         MineopolyServer.getPlayerManager(source.getServer()),
                                                         updated.winnerId()) + ".";
+                                        String hostChange = !session.hostId().equals(updated.hostId())
+                                                ? " New host: " + playerLabel(
+                                                        MineopolyServer.getPlayerManager(source.getServer()),
+                                                        updated.hostId()) + "." : "";
                                         broadcastToSession(source, session, Component.literal(leaver
-                                                + " left the game. Status: " + updated.status() + "." + winner));
+                                                + " left the game. Status: " + updated.status() + "."
+                                                + hostChange + winner));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -660,9 +668,10 @@ public final class MineopolyGameCommands {
                 source.sendFailure(Component.literal(result.outcome().toString()));
                 return 0;
             }
-            source.sendSuccess(() -> Component.literal(result.outcome() + " | " + result.propertyId()
-                    + " | balance: " + managerBalance(source, playerId))
-                    .withStyle(ChatFormatting.GREEN), false);
+            String playerName = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId);
+            broadcastToSession(source, session, Component.literal(playerName + " | " + result.outcome()
+                    + " | " + result.propertyId() + " | balance: " + managerBalance(source, playerId))
+                    .withStyle(ChatFormatting.GREEN));
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
@@ -712,7 +721,9 @@ public final class MineopolyGameCommands {
                 broadcastToSession(source, session, Component.literal(result.message()));
             } else {
                 manager.declineTrade(session.id(), playerId);
-                source.sendSuccess(() -> Component.literal("Trade offer declined or cancelled."), false);
+                broadcastToSession(source, session, Component.literal(playerLabel(
+                        MineopolyServer.getPlayerManager(source.getServer()), playerId)
+                        + " declined the trade offer."));
             }
             return 1;
         } catch (Exception exception) {
