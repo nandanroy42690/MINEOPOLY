@@ -264,11 +264,11 @@ public final class MineopolyGameCommands {
                                     }
                                 }))
                                 .then(Commands.literal("start").executes(context -> hostAction(context,
-                                        GameSessionManager::start)))
+                                        GameSessionManager::start, "started")))
                                 .then(Commands.literal("pause").executes(context -> hostAction(context,
-                                        GameSessionManager::pause)))
+                                        GameSessionManager::pause, "paused")))
                                 .then(Commands.literal("resume").executes(context -> hostAction(context,
-                                        GameSessionManager::resume)))
+                                        GameSessionManager::resume, "resumed")))
                                 .then(Commands.literal("roll").executes(context -> {
                                     var source = context.getSource();
                                     try {
@@ -434,7 +434,7 @@ public final class MineopolyGameCommands {
                                 .then(Commands.literal("settle").executes(context -> debtAction(context, false)))
                                 .then(Commands.literal("bankrupt").executes(context -> debtAction(context, true)))
                                 .then(Commands.literal("cancel").executes(context -> hostAction(context,
-                                        GameSessionManager::cancel)))
+                                        GameSessionManager::cancel, "cancelled")))
                                 .then(Commands.literal("leave").executes(context -> {
                                     var source = context.getSource();
                                     try {
@@ -604,7 +604,8 @@ public final class MineopolyGameCommands {
 
     private static int hostAction(
             com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
-            HostOperation operation
+            HostOperation operation,
+            String action
     ) {
         var source = context.getSource();
         try {
@@ -612,7 +613,11 @@ public final class MineopolyGameCommands {
             var session = manager(source).getForPlayer(actorId)
                     .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
             var updated = operation.apply(manager(source), session.id(), actorId);
-            source.sendSuccess(() -> render(updated, source), false);
+            String actor = MineopolyServer.getPlayerManager(source.getServer()).getPlayer(actorId)
+                    .map(com.mineopoly.player.MineopolyPlayer::username)
+                    .orElse(actorId.toString());
+            broadcastToSession(source, session,
+                    Component.literal("Game " + action + " by " + actor + " | " + updated.status()));
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
