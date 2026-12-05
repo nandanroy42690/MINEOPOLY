@@ -30,6 +30,21 @@ public final class MineopolyPlayerEvents {
 
                     MineopolyServer.getSavedData(server).savePlayer(player);
 
+                    MineopolyServer.getGameSessionManager(server)
+                            .getForPlayer(minecraftPlayer.getUUID())
+                            .filter(session -> session.status() == com.mineopoly.game.GameStatus.PAUSED)
+                            .ifPresent(session -> {
+                                minecraftPlayer.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                                        "Your MINEOPOLY game is paused. The host can resume it with "
+                                                + "/mineopoly game resume."));
+                                var host = server.getPlayerList().getPlayer(session.hostId());
+                                if (host != null && !host.getUUID().equals(minecraftPlayer.getUUID())) {
+                                    host.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                                            minecraftPlayer.getName().getString()
+                                                    + " reconnected. Resume with /mineopoly game resume when ready."));
+                                }
+                            });
+
                     MINEOPOLY.LOGGER.info(
                             "Registered MINEOPOLY player: {} | UUID: {} | Color: {}",
                             player.username(),
