@@ -459,6 +459,10 @@ public final class GameSessionManager {
         Session session = sessionId == null ? null : sessions.get(sessionId);
         if (session == null || session.status != GameStatus.IN_PROGRESS) return Optional.empty();
         session.status = GameStatus.PAUSED;
+        if (playerId.equals(session.hostId)) {
+            session.players.stream().filter(id -> !id.equals(playerId)).findFirst()
+                    .ifPresent(nextHost -> session.hostId = nextHost);
+        }
         persist();
         return Optional.of(view(session));
     }

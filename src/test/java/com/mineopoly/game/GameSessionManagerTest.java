@@ -68,9 +68,23 @@ class GameSessionManagerTest {
         var paused = sessions.pauseForDisconnect(guest).orElseThrow();
 
         assertEquals(GameStatus.PAUSED, paused.status());
+        assertEquals(host, paused.hostId());
         assertTrue(sessions.pauseForDisconnect(host).isEmpty());
         assertTrue(sessions.pauseForDisconnect(UUID.randomUUID()).isEmpty());
         assertEquals(GameStatus.IN_PROGRESS, sessions.resume(lobby.id(), host).status());
+    }
+
+    @Test
+    void disconnectingHostPromotesRemainingParticipantForRecoveryControls() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+
+        var paused = sessions.pauseForDisconnect(host).orElseThrow();
+
+        assertEquals(GameStatus.PAUSED, paused.status());
+        assertEquals(guest, paused.hostId());
+        assertEquals(GameStatus.IN_PROGRESS, sessions.resume(lobby.id(), guest).status());
     }
 
     @Test
@@ -99,12 +113,12 @@ class GameSessionManagerTest {
         sessions.start(lobby.id(), host);
         sessions.pauseForDisconnect(host);
 
-        var resumed = sessions.skipDisconnectedTurn(lobby.id(), host);
+        var resumed = sessions.skipDisconnectedTurn(lobby.id(), guest);
 
         assertEquals(GameStatus.IN_PROGRESS, resumed.status());
         assertEquals(guest, resumed.currentPlayerId());
         assertThrows(IllegalStateException.class,
-                () -> sessions.skipDisconnectedTurn(lobby.id(), host));
+                () -> sessions.skipDisconnectedTurn(lobby.id(), guest));
     }
 
     @Test
