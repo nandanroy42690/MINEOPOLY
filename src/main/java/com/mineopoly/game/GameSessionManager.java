@@ -473,6 +473,22 @@ public final class GameSessionManager {
         return view(session);
     }
 
+    /** Host skips the disconnected active player after the session was paused. */
+    public synchronized SessionView skipDisconnectedTurn(UUID sessionId, UUID actorId) {
+        Session session = requireHost(sessionId, actorId);
+        if (session.status != GameStatus.PAUSED) {
+            throw new IllegalStateException("Pause the game before skipping a disconnected turn.");
+        }
+        if (session.pendingDebt != null || session.pendingPurchase != null
+                || session.pendingTrade != null || hasOpenAuction(session)) {
+            throw new IllegalStateException("Resolve pending game actions before skipping a turn.");
+        }
+        session.turns.advanceTurn();
+        session.status = GameStatus.IN_PROGRESS;
+        persist();
+        return view(session);
+    }
+
     public synchronized SessionView leave(UUID sessionId, UUID playerId) {
         Session session = requireSession(sessionId);
         if (!session.players.contains(playerId)) {

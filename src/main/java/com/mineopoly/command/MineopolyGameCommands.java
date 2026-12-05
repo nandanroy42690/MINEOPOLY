@@ -274,6 +274,28 @@ public final class MineopolyGameCommands {
                                         GameSessionManager::pause, "paused")))
                                 .then(Commands.literal("resume").executes(context -> hostAction(context,
                                         GameSessionManager::resume, "resumed")))
+                                .then(Commands.literal("skipdisconnected").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID hostId = source.getPlayerOrException().getUUID();
+                                        var manager = manager(source);
+                                        var session = manager.getForPlayer(hostId)
+                                                .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                        UUID activeId = session.currentPlayerId();
+                                        if (activeId == null || source.getServer().getPlayerList().getPlayer(activeId) != null) {
+                                            throw new IllegalStateException("The active player is online; no turn can be skipped.");
+                                        }
+                                        var updated = manager.skipDisconnectedTurn(session.id(), hostId);
+                                        broadcastToSession(source, session, Component.literal(
+                                                "Disconnected turn skipped. Game resumed; next player: "
+                                                        + playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                                                                updated.currentPlayerId())));
+                                        return 1;
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
                                 .then(Commands.literal("roll").executes(context -> {
                                     var source = context.getSource();
                                     try {

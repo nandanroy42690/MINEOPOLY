@@ -93,6 +93,21 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void hostCanSkipPausedDisconnectedTurnWithoutRolling() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+        sessions.pauseForDisconnect(host);
+
+        var resumed = sessions.skipDisconnectedTurn(lobby.id(), host);
+
+        assertEquals(GameStatus.IN_PROGRESS, resumed.status());
+        assertEquals(guest, resumed.currentPlayerId());
+        assertThrows(IllegalStateException.class,
+                () -> sessions.skipDisconnectedTurn(lobby.id(), host));
+    }
+
+    @Test
     void separateSessionsCanRunAtTheSameTimeButPlayersCannotDoubleJoin() {
         var first = sessions.create(host);
         sessions.join(first.id(), guest);
