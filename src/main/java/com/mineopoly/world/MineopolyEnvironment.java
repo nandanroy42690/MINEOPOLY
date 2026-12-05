@@ -1,6 +1,7 @@
 package com.mineopoly.world;
 
 import com.mineopoly.server.MineopolyServer;
+import com.mineopoly.board.BoardTileLabel;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -50,7 +51,8 @@ public final class MineopolyEnvironment {
             status.append(" | Turn: ").append(turnName);
         }
         Integer position = session.playerPositions().get(playerId);
-        if (position != null) status.append(" | Tile: ").append(position + 1);
+        if (position != null) status.append(" | Tile: ").append(position + 1)
+                .append(" (").append(BoardTileLabel.forIndex(position)).append(")");
     }
 
     private static void enforceEnvironment(ServerLevel level) {
