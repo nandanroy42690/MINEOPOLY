@@ -190,7 +190,8 @@ public final class MineopolyGameCommands {
                                             String marker = id.equals(session.currentPlayerId()) ? "  < TURN" : "";
                                             String row = name + " | balance: $"
                                                     + economy.getBalance(id).orElse(0)
-                                                    + (position == null ? "" : " | tile: " + (position + 1))
+                                                    + (position == null ? "" : " | tile: " + (position + 1)
+                                                            + " (" + com.mineopoly.board.BoardTileLabel.forIndex(position) + ")")
                                                     + marker;
                                             source.sendSuccess(() -> Component.literal(row), false);
                                         }

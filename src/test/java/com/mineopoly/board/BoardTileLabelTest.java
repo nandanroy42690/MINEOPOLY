@@ -25,6 +25,15 @@ class BoardTileLabelTest {
         assertThrows(IndexOutOfBoundsException.class, () -> BoardTileLabel.forIndex(BoardConfig.PERIMETER_SIZE));
     }
 
+    @Test
+    void everyDefaultTileHasANonBlankLabel() {
+        var board = new BoardManager();
+        for (var tile : board.getTiles()) {
+            String label = BoardTileLabel.forIndex(tile.index());
+            assertEquals(false, label.isBlank(), "Tile " + tile.index() + " has no label");
+        }
+    }
+
     private static int indexOf(BoardManager board, BoardTileType type) {
         return board.getTiles().stream().filter(tile -> tile.type() == type)
                 .findFirst().orElseThrow().index();
