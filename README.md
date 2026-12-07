@@ -31,6 +31,8 @@ Players can view board command help with `/mineopoly board` or inspect the saved
 
 The board has themed property floors, special-tile mosaics, tile labels facing inward from all four edges, a tile grid, and a block-built central logo with floor instructions. Detailed district buildings, navigation signs, and dynamic status displays are not implemented yet.
 
+Ordinary players cannot break blocks or use/place blocks in the generated board and its support plateau. Server operators can edit this area. This protection applies to direct player block actions; it does not prevent damage from explosions or other environmental effects.
+
 ## Start a game
 
 Players are registered when they join the Minecraft server. Create a game session and share its ID with the other players:

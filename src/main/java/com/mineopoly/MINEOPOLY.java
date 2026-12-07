@@ -6,6 +6,7 @@ import com.mineopoly.game.GameManager;
 import com.mineopoly.server.MineopolyServer;
 import com.mineopoly.server.MineopolyPlayerEvents;
 import com.mineopoly.world.MineopolyEnvironment;
+import com.mineopoly.world.MineopolyBoardProtection;
 
 import net.fabricmc.api.ModInitializer;
 
@@ -31,6 +32,7 @@ public class MINEOPOLY implements ModInitializer {
 		MineopolyServer.registerEvents();
 		MineopolyPlayerEvents.registerEvents();
 		MineopolyEnvironment.register();
+		MineopolyBoardProtection.register();
 
         LOGGER.info("MINEOPOLY game manager initialized!");
         LOGGER.info("MINEOPOLY successfully loaded!");
