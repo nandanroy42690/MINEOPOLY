@@ -33,7 +33,7 @@ Players can also use `/mineopoly dimension enter`, `/mineopoly dimension leave`,
 
 The board has themed property floors, special-tile mosaics, tile labels facing inward from all four edges, a tile grid, and a block-built central logo with floor instructions. Detailed district buildings, navigation signs, and dynamic status displays are not implemented yet.
 
-Ordinary players cannot break blocks or use/place blocks in the generated board and its support plateau. Server operators can edit this area. This protection applies to direct player block actions; it does not prevent damage from explosions or other environmental effects.
+Ordinary players cannot break blocks or use/place blocks in the generated board and its support plateau. Server operators can edit this area. Explosions also skip protected board and support blocks. Other environmental effects, such as pistons or fluids, are not covered.
 
 ## Start a game
 

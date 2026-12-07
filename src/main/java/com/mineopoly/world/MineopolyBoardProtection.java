@@ -47,6 +47,14 @@ public final class MineopolyBoardProtection {
             return false;
         }
 
+        return isProtectedPosition(level, pos);
+    }
+
+    public static boolean isProtectedPosition(ServerLevel level, BlockPos pos) {
+        if (!MineopolyDimension.isMineopoly(level)) {
+            return false;
+        }
+
         return MineopolyServer.getSavedData(level.getServer()).getBoardGeneration()
                 .filter(generation -> generation.dimension().equals(level.dimension().toString()))
                 .map(generation -> containsProtectedBoardBlock(generation, pos))
