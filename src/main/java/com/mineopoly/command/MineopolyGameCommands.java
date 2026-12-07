@@ -105,6 +105,19 @@ public final class MineopolyGameCommands {
                                         .executes(context -> goToBoard(context)))
                                 .then(Commands.literal("return")
                                         .executes(context -> returnToServerSpawn(context))))
+                        .then(Commands.literal("dimension")
+                                .executes(context -> {
+                                    context.getSource().sendSuccess(() -> Component.literal(
+                                            "Dimension commands: /mineopoly dimension enter | leave | info"), false);
+                                    return 1;
+                                })
+                                .then(Commands.literal("enter")
+                                        .executes(context -> goToBoard(context)))
+                                .then(Commands.literal("leave")
+                                        .executes(context -> returnToServerSpawn(context)))
+                                .then(Commands.literal("info")
+                                        .executes(context -> showDimensionInfo(context)))
+                        )
                         .then(Commands.literal("game")
                                 .executes(context -> {
                                     var source = context.getSource();
@@ -655,6 +668,23 @@ public final class MineopolyGameCommands {
             source.sendFailure(Component.literal(exception.getMessage()));
             return 0;
         }
+    }
+
+    private static int showDimensionInfo(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        var generation = MineopolyServer.getSavedData(source.getServer()).getBoardGeneration();
+        String boardStatus = generation
+                .map(board -> (board.complete() ? "board ready" : "board generation pending")
+                        + " at " + board.dimension() + " (" + board.originX() + ", "
+                        + board.originZ() + ")")
+                .orElse("board not generated");
+        source.sendSuccess(() -> Component.literal("MINEOPOLY dimension: mineopoly:mineopoly"
+                + " | " + boardStatus
+                + " | permanent daytime and clear weather"
+                + " | all players may enter; operators generate/reset the board"), false);
+        return 1;
     }
 
     private static int hostAction(

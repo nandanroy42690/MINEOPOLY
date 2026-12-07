@@ -29,6 +29,8 @@ The origin is a block coordinate and must be aligned to chunk boundaries (both v
 
 Players can view board command help with `/mineopoly board` or inspect the saved location and generation state with `/mineopoly board status`. Once generation is complete, use `/mineopoly board go` to travel to the marked arrival pad just inside the board, connected to GO by a short stone path. Use `/mineopoly board return` to return to the overworld server spawn; the command checks for a safe landing spot first. Operators can run `/mineopoly board reset confirm` from the MINEOPOLY dimension to remove the generated floor and labeled signs. Reset first checks that the generated area has not been changed; it refuses the reset if it finds unrecognized blocks. The board location and generation version are saved with the world. The dimension is kept at daytime with clear weather.
 
+Players can also use `/mineopoly dimension enter`, `/mineopoly dimension leave`, and `/mineopoly dimension info` for dimension travel and status. Enter and leave use the same safe landing checks as the board travel commands.
+
 The board has themed property floors, special-tile mosaics, tile labels facing inward from all four edges, a tile grid, and a block-built central logo with floor instructions. Detailed district buildings, navigation signs, and dynamic status displays are not implemented yet.
 
 Ordinary players cannot break blocks or use/place blocks in the generated board and its support plateau. Server operators can edit this area. This protection applies to direct player block actions; it does not prevent damage from explosions or other environmental effects.
