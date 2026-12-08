@@ -13,6 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BoardWorldGeneratorTest {
     private final BoardManager board = new BoardManager();
@@ -190,6 +191,26 @@ class BoardWorldGeneratorTest {
                 ),
                 BoardWorldGenerator.signPosition(160, 112, board.getTile(0))
         );
+    }
+
+    @Test
+    void everyTileSignFitsInsideTheBoardFootprintAboveItsFloor() {
+        int boardMinX = 160;
+        int boardMinZ = -96;
+        int boardMaxX = boardMinX + BoardConfig.BOARD_SIZE_BLOCKS;
+        int boardMaxZ = boardMinZ + BoardConfig.BOARD_SIZE_BLOCKS;
+
+        for (BoardTile tile : board.getTiles()) {
+            var sign = BoardWorldGenerator.signPosition(boardMinX, boardMinZ, tile);
+
+            assertTrue(sign.getX() >= boardMinX
+                            && sign.getX() < boardMaxX,
+                    "Sign for tile " + tile.index() + " is outside the board on X");
+            assertTrue(sign.getZ() >= boardMinZ
+                            && sign.getZ() < boardMaxZ,
+                    "Sign for tile " + tile.index() + " is outside the board on Z");
+            assertEquals(BoardConfig.BOARD_Y_LEVEL + 1, sign.getY());
+        }
     }
 
     @Test
