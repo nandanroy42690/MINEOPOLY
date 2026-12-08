@@ -10,6 +10,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
 import com.mojang.datafixers.util.Either;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.server.MinecraftServer;
@@ -161,10 +163,33 @@ public final class MineopolySavedData extends SavedData {
             Codec.either(OWNERSHIP_CODEC, Codec.PASSTHROUGH);
 
     private static final Codec<Either<GameSessionManager.SessionSnapshot, Dynamic<?>>> SESSION_ENTRY_CODEC =
-            Codec.either(GameSessionManager.SessionSnapshot.CODEC, Codec.PASSTHROUGH);
+            Codec.either(safeCodec(GameSessionManager.SessionSnapshot.CODEC, "game session"), Codec.PASSTHROUGH);
 
     private static final Codec<Either<PropertyDevelopmentManager.DevelopmentSnapshot, Dynamic<?>>> DEVELOPMENT_ENTRY_CODEC =
             Codec.either(PropertyDevelopmentManager.DevelopmentSnapshot.CODEC, Codec.PASSTHROUGH);
+
+    /** Turn constructor exceptions from nested record codecs into per-entry decode errors. */
+    private static <T> Codec<T> safeCodec(Codec<T> delegate, String label) {
+        return new Codec<>() {
+            @Override
+            public <O> DataResult<Pair<T, O>> decode(DynamicOps<O> ops, O input) {
+                try {
+                    return delegate.decode(ops, input);
+                } catch (RuntimeException exception) {
+                    return DataResult.error(() -> "Invalid saved " + label + ": " + exception.getMessage());
+                }
+            }
+
+            @Override
+            public <O> DataResult<O> encode(T value, DynamicOps<O> ops, O prefix) {
+                    try {
+                        return delegate.encode(value, ops, prefix);
+                    } catch (RuntimeException exception) {
+                        return DataResult.error(() -> "Invalid saved " + label + ": " + exception.getMessage());
+                    }
+            }
+        };
+    }
 
     public static final Codec<MineopolySavedData> CODEC =
             RecordCodecBuilder.create(instance -> instance.group(
