@@ -4,7 +4,9 @@
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
 		"ExampleMixin",
-		"ServerExplosionMixin"
+		"ServerExplosionMixin",
+		"PistonStructureResolverMixin",
+		"FlowingFluidMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
