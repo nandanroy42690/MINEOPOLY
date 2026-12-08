@@ -37,6 +37,30 @@ class MineopolyWorldPersistenceTest {
     }
 
     @Test
+    void legacyRootSaveLoadsAndWritesCurrentSchemaVersion() {
+        var restored = MineopolySavedData.CODEC
+                .parse(JsonOps.INSTANCE, JsonOps.INSTANCE.emptyMap())
+                .getOrThrow();
+        var encoded = MineopolySavedData.CODEC
+                .encodeStart(JsonOps.INSTANCE, restored)
+                .getOrThrow();
+
+        assertEquals(MineopolySavedData.CURRENT_SCHEMA_VERSION,
+                encoded.getAsJsonObject().get("schema_version").getAsInt());
+    }
+
+    @Test
+    void futureRootSaveSchemaIsRejected() {
+        var futureSave = com.google.gson.JsonParser.parseString("""
+                {"schema_version":2}
+                """);
+
+        var result = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, futureSave);
+
+        assertTrue(result.error().isPresent());
+    }
+
+    @Test
     void earlierBoardGenerationVersionCanBeIdentifiedForUpgrade() {
         var oldState = new MineopolySavedData.BoardGeneration(
                 "minecraft:overworld", 160, -32, 1, true

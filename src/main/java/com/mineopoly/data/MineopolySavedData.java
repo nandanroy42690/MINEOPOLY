@@ -27,6 +27,9 @@ import java.util.UUID;
  */
 public final class MineopolySavedData extends SavedData {
 
+    /** Current root-level save format. Version 0 represents saves written before versioning. */
+    public static final int CURRENT_SCHEMA_VERSION = 1;
+
     public record BoardGeneration(
             String dimension,
             int originX,
@@ -129,6 +132,10 @@ public final class MineopolySavedData extends SavedData {
     public static final Codec<MineopolySavedData> CODEC =
             RecordCodecBuilder.create(instance -> instance.group(
 
+                    Codec.intRange(0, CURRENT_SCHEMA_VERSION)
+                            .optionalFieldOf("schema_version", 0)
+                            .forGetter(data -> data.schemaVersion),
+
                     Codec.list(PLAYER_CODEC)
                             .optionalFieldOf("players", List.of())
                             .forGetter(data ->
@@ -181,6 +188,10 @@ public final class MineopolySavedData extends SavedData {
 
     private Optional<BoardGeneration> boardGeneration = Optional.empty();
 
+    private int schemaVersion = CURRENT_SCHEMA_VERSION;
+
+    private boolean needsMigration;
+
     /**
      * Creates fresh saved data.
      */
@@ -191,6 +202,7 @@ public final class MineopolySavedData extends SavedData {
      * Creates saved data from decoded values.
      */
     private MineopolySavedData(
+            int schemaVersion,
             List<MineopolyPlayer> players,
             List<PropertyOwnership> ownerships,
             GameStatus gameStatus,
@@ -198,6 +210,11 @@ public final class MineopolySavedData extends SavedData {
             List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates,
             Optional<BoardGeneration> boardGeneration
     ) {
+        if (schemaVersion < 0 || schemaVersion > CURRENT_SCHEMA_VERSION) {
+            throw new IllegalArgumentException("Unsupported MINEOPOLY save schema version: " + schemaVersion);
+        }
+        this.needsMigration = schemaVersion < CURRENT_SCHEMA_VERSION;
+        this.schemaVersion = CURRENT_SCHEMA_VERSION;
         for (MineopolyPlayer player : players) {
             this.players.put(player.playerId(), player);
         }
@@ -219,9 +236,14 @@ public final class MineopolySavedData extends SavedData {
      * Retrieves or creates MINEOPOLY saved data.
      */
     public static MineopolySavedData get(MinecraftServer server) {
-        return server.overworld()
+        MineopolySavedData data = server.overworld()
                 .getDataStorage()
                 .computeIfAbsent(TYPE);
+        if (data.needsMigration) {
+            data.needsMigration = false;
+            data.setDirty();
+        }
+        return data;
     }
 
     // Player data
