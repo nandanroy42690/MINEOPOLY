@@ -11,6 +11,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Protects the generated board and support plateau from ordinary player edits. */
 public final class MineopolyBoardProtection {
     private MineopolyBoardProtection() { }
@@ -59,6 +62,27 @@ public final class MineopolyBoardProtection {
                 .filter(generation -> generation.dimension().equals(level.dimension().toString()))
                 .map(generation -> containsProtectedBoardBlock(generation, pos))
                 .orElse(false);
+    }
+
+    public static List<BlockPos> removeProtectedPositions(ServerLevel level, List<BlockPos> positions) {
+        if (!MineopolyDimension.isMineopoly(level)) {
+            return positions;
+        }
+
+        var generation = MineopolyServer.getSavedData(level.getServer()).getBoardGeneration()
+                .filter(board -> board.dimension().equals(level.dimension().toString()));
+        if (generation.isEmpty()) {
+            return positions;
+        }
+
+        var board = generation.get();
+        List<BlockPos> unprotected = new ArrayList<>(positions.size());
+        for (BlockPos pos : positions) {
+            if (!containsProtectedBoardBlock(board, pos)) {
+                unprotected.add(pos);
+            }
+        }
+        return unprotected;
     }
 
     static boolean containsProtectedBoardBlock(MineopolySavedData.BoardGeneration generation,
