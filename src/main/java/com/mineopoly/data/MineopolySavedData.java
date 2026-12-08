@@ -160,6 +160,12 @@ public final class MineopolySavedData extends SavedData {
     private static final Codec<Either<PropertyOwnership, Dynamic<?>>> OWNERSHIP_ENTRY_CODEC =
             Codec.either(OWNERSHIP_CODEC, Codec.PASSTHROUGH);
 
+    private static final Codec<Either<GameSessionManager.SessionSnapshot, Dynamic<?>>> SESSION_ENTRY_CODEC =
+            Codec.either(GameSessionManager.SessionSnapshot.CODEC, Codec.PASSTHROUGH);
+
+    private static final Codec<Either<PropertyDevelopmentManager.DevelopmentSnapshot, Dynamic<?>>> DEVELOPMENT_ENTRY_CODEC =
+            Codec.either(PropertyDevelopmentManager.DevelopmentSnapshot.CODEC, Codec.PASSTHROUGH);
+
     public static final Codec<MineopolySavedData> CODEC =
             RecordCodecBuilder.create(instance -> instance.group(
 
@@ -186,13 +192,17 @@ public final class MineopolySavedData extends SavedData {
                             )
                             .forGetter(data -> data.gameStatus),
 
-                    Codec.list(GameSessionManager.SessionSnapshot.CODEC)
+                    Codec.list(SESSION_ENTRY_CODEC)
                             .optionalFieldOf("game_sessions", List.of())
-                            .forGetter(data -> new ArrayList<>(data.gameSessions)),
+                            .forGetter(data -> data.gameSessions.stream()
+                                    .map(Either::<GameSessionManager.SessionSnapshot, Dynamic<?>>left)
+                                    .toList()),
 
-                    Codec.list(PropertyDevelopmentManager.DevelopmentSnapshot.CODEC)
+                    Codec.list(DEVELOPMENT_ENTRY_CODEC)
                             .optionalFieldOf("property_development", List.of())
-                            .forGetter(data -> new ArrayList<>(data.developmentStates)),
+                            .forGetter(data -> data.developmentStates.stream()
+                                    .map(Either::<PropertyDevelopmentManager.DevelopmentSnapshot, Dynamic<?>>left)
+                                    .toList()),
 
                     BoardGeneration.CODEC.optionalFieldOf("board_generation")
                             .forGetter(data -> data.boardGeneration)
@@ -229,6 +239,10 @@ public final class MineopolySavedData extends SavedData {
 
     private int droppedOwnershipEntries;
 
+    private int droppedSessionEntries;
+
+    private int droppedDevelopmentEntries;
+
     /**
      * Creates fresh saved data.
      */
@@ -243,8 +257,8 @@ public final class MineopolySavedData extends SavedData {
             List<Either<MineopolyPlayer, Dynamic<?>>> players,
             List<Either<PropertyOwnership, Dynamic<?>>> ownerships,
             GameStatus gameStatus,
-            List<GameSessionManager.SessionSnapshot> gameSessions,
-            List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates,
+            List<Either<GameSessionManager.SessionSnapshot, Dynamic<?>>> gameSessions,
+            List<Either<PropertyDevelopmentManager.DevelopmentSnapshot, Dynamic<?>>> developmentStates,
             Optional<BoardGeneration> boardGeneration
     ) {
         if (schemaVersion < 0 || schemaVersion > CURRENT_SCHEMA_VERSION) {
@@ -271,9 +285,26 @@ public final class MineopolySavedData extends SavedData {
         }
         needsMigration |= droppedPlayerEntries > 0 || droppedOwnershipEntries > 0;
 
+        this.gameSessions = new ArrayList<>();
+        for (Either<GameSessionManager.SessionSnapshot, Dynamic<?>> entry : gameSessions) {
+            if (entry.left().isPresent()) {
+                this.gameSessions.add(entry.left().orElseThrow());
+            } else {
+                droppedSessionEntries++;
+            }
+        }
+
+        this.developmentStates = new ArrayList<>();
+        for (Either<PropertyDevelopmentManager.DevelopmentSnapshot, Dynamic<?>> entry : developmentStates) {
+            if (entry.left().isPresent()) {
+                this.developmentStates.add(entry.left().orElseThrow());
+            } else {
+                droppedDevelopmentEntries++;
+            }
+        }
+        needsMigration |= droppedSessionEntries > 0 || droppedDevelopmentEntries > 0;
+
         this.gameStatus = gameStatus;
-        this.gameSessions = new ArrayList<>(gameSessions);
-        this.developmentStates = new ArrayList<>(developmentStates);
         this.boardGeneration = boardGeneration;
     }
 
@@ -288,14 +319,19 @@ public final class MineopolySavedData extends SavedData {
             data.needsMigration = false;
             data.setDirty();
         }
-        if (data.droppedPlayerEntries > 0 || data.droppedOwnershipEntries > 0) {
+        if (data.droppedPlayerEntries > 0 || data.droppedOwnershipEntries > 0
+                || data.droppedSessionEntries > 0 || data.droppedDevelopmentEntries > 0) {
             com.mineopoly.MINEOPOLY.LOGGER.warn(
-                    "Skipped {} malformed MINEOPOLY player entries and {} ownership entries during save recovery.",
+                    "Skipped malformed MINEOPOLY save entries during recovery: players={}, ownerships={}, sessions={}, development={}",
                     data.droppedPlayerEntries,
-                    data.droppedOwnershipEntries
+                    data.droppedOwnershipEntries,
+                    data.droppedSessionEntries,
+                    data.droppedDevelopmentEntries
             );
             data.droppedPlayerEntries = 0;
             data.droppedOwnershipEntries = 0;
+            data.droppedSessionEntries = 0;
+            data.droppedDevelopmentEntries = 0;
         }
         return data;
     }

@@ -90,6 +90,37 @@ class MineopolyWorldPersistenceTest {
     }
 
     @Test
+    void malformedSessionAndDevelopmentEntriesDoNotDiscardValidRecords() {
+        var json = com.google.gson.JsonParser.parseString("""
+                {
+                  "schema_version":1,
+                  "game_sessions":[
+                    {"id":"00000000-0000-0000-0000-000000000010","host_id":"00000000-0000-0000-0000-000000000011","status":"WAITING","players":["00000000-0000-0000-0000-000000000011"]},
+                    {"id":"not-a-uuid","host_id":"00000000-0000-0000-0000-000000000012","status":"WAITING","players":["00000000-0000-0000-0000-000000000012"]}
+                  ],
+                  "property_development":[
+                    {"property_id":"plains_1","building_level":2,"mortgage_value":0},
+                    {"property_id":"plains_2","building_level":9,"mortgage_value":0}
+                  ]
+                }
+                """);
+
+        var restored = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        var encoded = MineopolySavedData.CODEC
+                .encodeStart(JsonOps.INSTANCE, restored)
+                .getOrThrow()
+                .getAsJsonObject();
+
+        assertEquals(1, restored.getGameSessions().size());
+        assertEquals("00000000-0000-0000-0000-000000000010",
+                restored.getGameSessions().getFirst().id().toString());
+        assertEquals(1, restored.getDevelopmentStates().size());
+        assertEquals("plains_1", restored.getDevelopmentStates().getFirst().propertyId());
+        assertEquals(1, encoded.getAsJsonArray("game_sessions").size());
+        assertEquals(1, encoded.getAsJsonArray("property_development").size());
+    }
+
+    @Test
     void earlierBoardGenerationVersionCanBeIdentifiedForUpgrade() {
         var oldState = new MineopolySavedData.BoardGeneration(
                 "minecraft:overworld", 160, -32, 1, true

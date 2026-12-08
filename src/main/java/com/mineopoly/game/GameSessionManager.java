@@ -16,6 +16,7 @@ import com.mineopoly.property.PropertyAuctionManager;
 import com.mineopoly.property.PurchasableRegistry;
 import com.mineopoly.property.PropertyTradeManager;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,8 +33,24 @@ import java.util.function.Function;
 public final class GameSessionManager {
     public static final int GO_SALARY = 200;
     public static final int TAX_AMOUNT = 100;
-    private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
-    private static final Codec<GameStatus> STATUS_CODEC = Codec.STRING.xmap(GameStatus::valueOf, GameStatus::name);
+    private static final Codec<UUID> UUID_CODEC = Codec.STRING.comapFlatMap(value -> {
+        try {
+            return DataResult.success(UUID.fromString(value));
+        } catch (IllegalArgumentException exception) {
+            return DataResult.error(() -> "Invalid UUID: " + value);
+        }
+    }, UUID::toString);
+    private static final Codec<GameStatus> STATUS_CODEC = safeEnumCodec(GameStatus.class);
+
+    private static <E extends Enum<E>> Codec<E> safeEnumCodec(Class<E> enumClass) {
+        return Codec.STRING.comapFlatMap(value -> {
+            try {
+                return DataResult.success(Enum.valueOf(enumClass, value));
+            } catch (IllegalArgumentException exception) {
+                return DataResult.error(() -> "Invalid " + enumClass.getSimpleName() + ": " + value);
+            }
+        }, Enum::name);
+    }
     private final MineopolyPlayerManager players;
     private final MineopolySavedData savedData;
     private final EconomyManager economy;
@@ -838,7 +855,7 @@ public final class GameSessionManager {
                         UUID_CODEC.optionalFieldOf("creditor_id")
                                 .forGetter(debt -> Optional.ofNullable(debt.creditorId())),
                         Codec.INT.fieldOf("amount").forGetter(PendingDebt::amount),
-                        Codec.STRING.xmap(DebtPurpose::valueOf, DebtPurpose::name)
+                        safeEnumCodec(DebtPurpose.class)
                                 .optionalFieldOf("purpose", DebtPurpose.STANDARD)
                                 .forGetter(PendingDebt::purpose))
                         .apply(instance, (debtor, creditor, amount, purpose) ->

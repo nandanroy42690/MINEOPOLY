@@ -5,6 +5,7 @@ import com.mineopoly.economy.TransactionResult;
 import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.HashMap;
 import java.util.List;
@@ -372,11 +373,14 @@ public final class PropertyDevelopmentManager {
 
     public record DevelopmentSnapshot(String propertyId, int buildingLevel, int mortgageValue) {
         public static final Codec<DevelopmentSnapshot> CODEC = RecordCodecBuilder.create(instance ->
-                instance.group(Codec.STRING.fieldOf("property_id")
+                instance.group(Codec.STRING.validate(propertyId -> propertyId == null || propertyId.isBlank()
+                                        ? DataResult.error(() -> "Property ID cannot be blank")
+                                        : DataResult.success(propertyId))
+                                .fieldOf("property_id")
                                 .forGetter(DevelopmentSnapshot::propertyId),
-                        Codec.INT.optionalFieldOf("building_level", 0)
+                        Codec.intRange(0, 5).optionalFieldOf("building_level", 0)
                                 .forGetter(DevelopmentSnapshot::buildingLevel),
-                        Codec.INT.optionalFieldOf("mortgage_value", 0)
+                        Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("mortgage_value", 0)
                                 .forGetter(DevelopmentSnapshot::mortgageValue))
                         .apply(instance, DevelopmentSnapshot::new));
         public DevelopmentSnapshot {
