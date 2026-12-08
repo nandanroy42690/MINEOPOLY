@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MineopolyDimensionResourceTest {
     @Test
-    void dimensionResourceDefinesTheAgreedPlainsSuperflatWorld() throws Exception {
+    void dimensionResourceDefinesTheRaisedPlainsSuperflatWorld() throws Exception {
         var resource = getClass().getClassLoader()
                 .getResourceAsStream("data/mineopoly/dimension/mineopoly.json");
         assertNotNull(resource, "Missing MINEOPOLY dimension resource");
@@ -36,7 +36,7 @@ class MineopolyDimensionResourceTest {
             JsonArray layers = settings.getAsJsonArray("layers");
             assertEquals(3, layers.size());
             assertLayer(layers, 0, "minecraft:bedrock", 1);
-            assertLayer(layers, 1, "minecraft:dirt", 2);
+            assertLayer(layers, 1, "minecraft:dirt", 141);
             assertLayer(layers, 2, "minecraft:grass_block", 1);
         }
     }

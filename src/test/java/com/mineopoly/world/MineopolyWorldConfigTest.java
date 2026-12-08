@@ -102,6 +102,8 @@ class MineopolyWorldConfigTest {
     void landscapeBoundsProvideSymmetricMarginAroundBoard() {
         assertEquals(new MineopolyWorldConfig.LandscapeBounds(-64, -64, 256, 256),
                 MineopolyWorldConfig.landscapeBoundsAt(0, 0));
+        assertEquals(com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL - 2,
+                MineopolyWorldConfig.LANDSCAPE_SURFACE_Y);
     }
 
     @Test
@@ -138,5 +140,16 @@ class MineopolyWorldConfigTest {
     void districtBiomeLayoutShiftsWithBoardOrigin() {
         assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
                 MineopolyWorldConfig.districtBiomeAt(960, 960, 992, 992));
+    }
+
+    @Test
+    void landscapeRoadsConnectEachBoardSideToTheLandscapeEdge() {
+        assertTrue(MineopolyWorldConfig.isLandscapeRoadAt(95, -32, 0, 0));
+        assertTrue(MineopolyWorldConfig.isLandscapeRoadAt(224, 95, 0, 0));
+        assertTrue(MineopolyWorldConfig.isLandscapeRoadAt(95, 255, 0, 0));
+        assertTrue(MineopolyWorldConfig.isLandscapeRoadAt(-64, 95, 0, 0));
+        assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(95, 95, 0, 0));
+        assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(99, -32, 0, 0));
+        assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(-65, 95, 0, 0));
     }
 }

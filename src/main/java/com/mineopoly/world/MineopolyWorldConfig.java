@@ -14,6 +14,8 @@ public final class MineopolyWorldConfig {
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
     public static final int PLATEAU_Y_LEVEL = BoardConfig.BOARD_Y_LEVEL - 1;
     public static final int LANDSCAPE_MARGIN_BLOCKS = 64;
+    /** Top of the superflat landscape surface; the board starts two blocks above it. */
+    public static final int LANDSCAPE_SURFACE_Y = BoardConfig.BOARD_Y_LEVEL - 2;
     private static final int SPAWN_OFFSET_BLOCKS = BoardConfig.CHUNK_SIZE_BLOCKS + 12;
     private static final int ARRIVAL_PAD_HALF_SIZE = 8;
     private static final int GO_WALKWAY_LENGTH = 12;
@@ -107,6 +109,24 @@ public final class MineopolyWorldConfig {
             case 5 -> DistrictBiome.OCEAN;
             default -> DistrictBiome.PLAINS;
         };
+    }
+
+    /** Four three-block-wide roads connect the board perimeter to the landscape edge. */
+    public static boolean isLandscapeRoadAt(int worldX, int worldZ, int originX, int originZ) {
+        LandscapeBounds bounds = landscapeBoundsAt(originX, originZ);
+        MineopolyWorldBounds board = boundsAt(originX, originZ);
+        if (!boundsContains(bounds, worldX, worldZ) || board.contains(worldX, worldZ)) return false;
+        int centerX = originX + BOARD_WIDTH_BLOCKS / 2;
+        int centerZ = originZ + BOARD_WIDTH_BLOCKS / 2;
+        return (Math.abs(worldX - centerX) <= 1
+                && (worldZ < board.minZ() || worldZ >= board.maxZExclusive()))
+                || (Math.abs(worldZ - centerZ) <= 1
+                && (worldX < board.minX() || worldX >= board.maxXExclusive()));
+    }
+
+    private static boolean boundsContains(LandscapeBounds bounds, int x, int z) {
+        return x >= bounds.minX() && x < bounds.maxXExclusive()
+                && z >= bounds.minZ() && z < bounds.maxZExclusive();
     }
 
     /** Returns a safe-standing coordinate at the center of a logical board tile. */

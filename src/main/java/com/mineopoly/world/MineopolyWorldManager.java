@@ -117,6 +117,21 @@ public final class MineopolyWorldManager {
             );
         }
 
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(originX, originZ);
+        AABB landscapeFootprint = new AABB(
+                landscape.minX(),
+                MineopolyWorldConfig.LANDSCAPE_SURFACE_Y,
+                landscape.minZ(),
+                landscape.maxXExclusive(),
+                MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 3.0,
+                landscape.maxZExclusive()
+        );
+        if (!level.getWorldBorder().isWithinBounds(landscapeFootprint)) {
+            throw new IllegalArgumentException(
+                    "Surrounding landscape extends outside the world border"
+            );
+        }
+
         // Determine previous generation information.
         var matchingGeneration = existing.filter(
                 state -> state.matchesLocation(
@@ -149,6 +164,9 @@ public final class MineopolyWorldManager {
                 previousGenerationVersion,
                 recoveringIncompleteGeneration
         );
+
+        // Preflight the full surrounding ring before either structure is modified.
+        MineopolyLandscapeGenerator.validate(level, originX, originZ);
 
         // Prepare an owned support plateau below the board, only over air.
         // The distinct block and saved flag make reset/recovery unambiguous.
@@ -185,6 +203,8 @@ public final class MineopolyWorldManager {
                 originX,
                 originZ
         );
+
+        MineopolyLandscapeGenerator.generateValidated(level, originX, originZ);
 
         // Mark generation complete only after successful generation.
         savedData.setBoardGeneration(
