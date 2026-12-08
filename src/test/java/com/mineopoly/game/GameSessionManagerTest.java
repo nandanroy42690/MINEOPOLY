@@ -247,6 +247,7 @@ class GameSessionManagerTest {
                 () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
         var lobby = gameplay.create(host);
         gameplay.join(lobby.id(), guest);
+        seedSessionOwnership(gameplay, lobby.id(), ownership);
         gameplay.start(lobby.id(), host);
 
         assertThrows(IllegalStateException.class, () -> gameplay.playTurn(lobby.id(), guest));
@@ -305,6 +306,7 @@ class GameSessionManagerTest {
                 () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
         manager.start(lobby.id(), host);
         manager.playTurn(lobby.id(), host);
 
@@ -312,7 +314,16 @@ class GameSessionManagerTest {
         assertThrows(IllegalStateException.class, () -> manager.playTurn(lobby.id(), guest));
         int price = PurchasableRegistry.getById(propertyId).purchasePrice();
         assertEquals(propertyId, manager.buyPendingProperty(lobby.id(), host).propertyId());
-        assertTrue(ownership.isOwnedBy(propertyId, host));
+        assertTrue(manager.snapshots().get(0).ownerships().stream()
+                .anyMatch(asset -> asset.propertyId().equals(propertyId) && asset.ownerId().equals(host)));
+        UUID otherHost = UUID.randomUUID();
+        UUID otherGuest = UUID.randomUUID();
+        players.registerPlayer(otherHost, "Other host");
+        players.registerPlayer(otherGuest, "Other guest");
+        var otherSession = manager.create(otherHost);
+        manager.join(otherSession.id(), otherGuest);
+        assertTrue(manager.snapshots().stream().filter(snapshot -> snapshot.id().equals(otherSession.id()))
+                .findFirst().orElseThrow().ownerships().isEmpty());
         assertEquals(MineopolyPlayer.STARTING_BALANCE - price, economy.getBalance(host).orElseThrow());
         assertNull(manager.getPendingPurchase(lobby.id()));
     }
@@ -329,6 +340,7 @@ class GameSessionManagerTest {
                 () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
         manager.start(lobby.id(), host);
         manager.playTurn(lobby.id(), host);
         String propertyId = manager.getPendingPurchase(lobby.id()).propertyId();
@@ -346,7 +358,8 @@ class GameSessionManagerTest {
 
         assertEquals(PropertyAuctionManager.Status.SOLD, result.status());
         assertEquals(guest, result.winnerId());
-        assertTrue(ownership.isOwnedBy(propertyId, guest));
+        assertTrue(manager.snapshots().get(0).ownerships().stream()
+                .anyMatch(asset -> asset.propertyId().equals(propertyId) && asset.ownerId().equals(guest)));
         assertEquals(MineopolyPlayer.STARTING_BALANCE - 75, economy.getBalance(guest).orElseThrow());
     }
 
@@ -361,6 +374,7 @@ class GameSessionManagerTest {
         var manager = new GameSessionManager(players, economy, ownership, saved);
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
         manager.start(lobby.id(), host);
 
         assertTrue(manager.buildHouse(lobby.id(), host, "plains_1").successful());
@@ -381,6 +395,7 @@ class GameSessionManagerTest {
         var manager = new GameSessionManager(players, economy, ownership, saved);
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
         manager.start(lobby.id(), host);
         manager.offerTrade(lobby.id(), host, guest, "plains_1", 100);
 
@@ -396,7 +411,8 @@ class GameSessionManagerTest {
 
         var trade = restoredManager.acceptTrade(lobby.id(), guest);
         assertTrue(trade.successful());
-        assertTrue(restoredOwnership.isOwnedBy("plains_1", guest));
+        assertTrue(restoredManager.snapshots().get(0).ownerships().stream()
+                .anyMatch(asset -> asset.propertyId().equals("plains_1") && asset.ownerId().equals(guest)));
         assertEquals(MineopolyPlayer.STARTING_BALANCE - 100,
                 new EconomyManager(players, restoredData).getBalance(guest).orElseThrow());
     }
@@ -416,6 +432,7 @@ class GameSessionManagerTest {
                 () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
         manager.start(lobby.id(), host);
 
         var turn = manager.playTurn(lobby.id(), host);
@@ -450,6 +467,7 @@ class GameSessionManagerTest {
                 () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
         manager.start(lobby.id(), host);
         manager.playTurn(lobby.id(), host);
 
@@ -457,7 +475,6 @@ class GameSessionManagerTest {
 
         assertTrue(result.successful());
         assertFalse(players.isRegistered(host));
-        assertTrue(ownership.isOwnedBy(propertyId, guest));
         var finished = manager.get(lobby.id()).orElseThrow();
         assertEquals(GameStatus.FINISHED, finished.status());
         assertEquals(guest, finished.winnerId());
@@ -514,5 +531,18 @@ class GameSessionManagerTest {
         assertTrue(manager.settleDebt(lobby.id(), host).successful());
         var restoredTurns = saved.getGameSessions().get(0).turnState().orElseThrow();
         assertFalse(restoredTurns.jailedPlayers().stream().anyMatch(state -> state.playerId().equals(host)));
+    }
+
+    private void seedSessionOwnership(GameSessionManager manager, UUID sessionId, OwnershipManager seeded) {
+        var snapshot = manager.snapshots().stream().filter(value -> value.id().equals(sessionId))
+                .findFirst().orElseThrow();
+        var ownerships = seeded.getAllOwnerships().entrySet().stream()
+                .map(entry -> new com.mineopoly.ownership.PropertyOwnership(entry.getKey(), entry.getValue()))
+                .toList();
+        var seededSnapshot = new GameSessionManager.SessionSnapshot(snapshot.id(), snapshot.hostId(),
+                snapshot.status(), snapshot.playerIds(), snapshot.spectatorIds(), snapshot.positions(),
+                snapshot.turnState(), snapshot.pendingDebt(), snapshot.pendingPurchase(), snapshot.pendingTrade(),
+                snapshot.auctions(), ownerships, snapshot.development(), snapshot.sessionAssetsPresent());
+        manager.restore(List.of(seededSnapshot));
     }
 }

@@ -54,8 +54,7 @@ public final class GameSessionManager {
     private final MineopolyPlayerManager players;
     private final MineopolySavedData savedData;
     private final EconomyManager economy;
-    private final OwnershipManager ownership;
-    private final PropertyDevelopmentManager development;
+    private final OwnershipManager legacyOwnership;
     private final BoardManager board;
     private final PropertyBoardMapping propertyMapping;
     private final Supplier<DiceManager> diceFactory;
@@ -96,10 +95,7 @@ public final class GameSessionManager {
         this.players = Objects.requireNonNull(players, "Player manager cannot be null");
         this.savedData = savedData;
         this.economy = Objects.requireNonNull(economy, "Economy manager cannot be null");
-        this.ownership = Objects.requireNonNull(ownership, "Ownership manager cannot be null");
-        this.development = savedData == null
-                ? new PropertyDevelopmentManager(ownership, economy)
-                : new PropertyDevelopmentManager(ownership, economy, savedData);
+        this.legacyOwnership = Objects.requireNonNull(ownership, "Ownership manager cannot be null");
         this.board = new BoardManager();
         this.propertyMapping = PropertyBoardMapping.create(board);
         this.diceFactory = Objects.requireNonNull(diceFactory, "Dice factory cannot be null");
@@ -110,7 +106,7 @@ public final class GameSessionManager {
         requireRegistered(hostId);
         requireNoSession(hostId);
         Session session = new Session(UUID.randomUUID(), hostId);
-        session.auctions = new PropertyAuctionManager(players, ownership, economy);
+        initializeSessionAssets(session, List.of(), List.of());
         sessions.put(session.id, session);
         playerSessions.put(hostId, session.id);
         persist();
@@ -195,7 +191,8 @@ public final class GameSessionManager {
             throw new IllegalStateException("Player has no position in this game.");
         }
         TurnManager.TurnResult result = session.turns.playTurn(position, session.dice, new MovementManager(),
-                economy, GO_SALARY, TAX_AMOUNT, board, propertyMapping, ownership, development);
+                economy, GO_SALARY, TAX_AMOUNT, board, propertyMapping,
+                session.ownership, session.development);
         session.pendingDebt = findPendingDebt(result);
         if (session.pendingDebt == null) session.pendingPurchase = findPendingPurchase(result);
         persist();
@@ -211,7 +208,7 @@ public final class GameSessionManager {
     ) {
         Session session = requireSession(sessionId);
         PendingPropertyOffer offer = requirePendingPurchase(session, playerId);
-        PropertyOwnership purchased = ownership.purchasePropertyWithEconomy(
+        PropertyOwnership purchased = session.ownership.purchasePropertyWithEconomy(
                 offer.propertyId(), playerId, economy);
         session.pendingPurchase = null;
         persist();
@@ -257,7 +254,7 @@ public final class GameSessionManager {
         Session session = requireSession(sessionId);
         requireActiveParticipant(session, playerId);
         requireNoPendingDebt(session);
-        return development.buildHouse(propertyId, playerId);
+        return session.development.buildHouse(propertyId, playerId);
     }
 
     public synchronized PropertyDevelopmentManager.DevelopmentResult buildHotel(
@@ -266,7 +263,7 @@ public final class GameSessionManager {
         Session session = requireSession(sessionId);
         requireActiveParticipant(session, playerId);
         requireNoPendingDebt(session);
-        return development.buildHotel(propertyId, playerId);
+        return session.development.buildHotel(propertyId, playerId);
     }
 
     public synchronized PropertyDevelopmentManager.DevelopmentResult unmortgageAsset(
@@ -275,7 +272,7 @@ public final class GameSessionManager {
         Session session = requireSession(sessionId);
         requireActiveParticipant(session, playerId);
         requireNoPendingDebt(session);
-        return development.unmortgage(propertyId, playerId);
+        return session.development.unmortgage(propertyId, playerId);
     }
 
     private void requireNoPendingDebt(Session session) {
@@ -295,7 +292,7 @@ public final class GameSessionManager {
         }
         if (session.pendingTrade != null) throw new IllegalStateException("A trade offer is already pending.");
         if (sellerId.equals(buyerId)) throw new IllegalArgumentException("Cannot offer a trade to yourself.");
-        if (!ownership.isOwnedBy(propertyId, sellerId)) {
+        if (!session.ownership.isOwnedBy(propertyId, sellerId)) {
             throw new IllegalStateException("Seller does not own this asset.");
         }
         if (price < 0) throw new IllegalArgumentException("Trade price cannot be negative.");
@@ -308,7 +305,7 @@ public final class GameSessionManager {
         Session session = requireSession(sessionId);
         TradeOffer offer = requireTradeOffer(session, buyerId);
         PropertyTradeManager.TradeResult result = new PropertyTradeManager(
-                ownership, economy, development).trade(offer.propertyId(), offer.sellerId(),
+                session.ownership, economy, session.development).trade(offer.propertyId(), offer.sellerId(),
                 offer.buyerId(), offer.price());
         if (result.successful() || result.outcome() != PropertyTradeManager.Outcome.PAYMENT_FAILED) {
             session.pendingTrade = null;
@@ -387,9 +384,9 @@ public final class GameSessionManager {
     ) {
         Session session = requireSession(sessionId);
         PendingDebt debt = requirePendingDebt(session, debtorId);
-        PropertyAuctionManager auctions = new PropertyAuctionManager(players, ownership, economy);
+        PropertyAuctionManager auctions = new PropertyAuctionManager(players, session.ownership, economy);
         BankruptcyManager bankruptcy = new BankruptcyManager(players, savedData == null
-                ? new MineopolySavedData() : savedData, economy, ownership, development,
+                ? new MineopolySavedData() : savedData, economy, session.ownership, session.development,
                 auctions, session.turns);
         BankruptcyManager.BankruptcyResult result = bankruptcy.declareBankruptcy(
                 debtorId, debt.creditorId(), debt.amount());
@@ -467,7 +464,7 @@ public final class GameSessionManager {
     ) {
         Session session = requireSession(sessionId);
         requireActiveParticipant(session, playerId);
-        return development.sellBuilding(propertyId, playerId);
+        return session.development.sellBuilding(propertyId, playerId);
     }
 
     public synchronized PropertyDevelopmentManager.DevelopmentResult mortgageAsset(
@@ -475,7 +472,7 @@ public final class GameSessionManager {
     ) {
         Session session = requireSession(sessionId);
         requireActiveParticipant(session, playerId);
-        return development.mortgage(propertyId, playerId);
+        return session.development.mortgage(propertyId, playerId);
     }
 
     private void requireActiveParticipant(Session session, UUID playerId) {
@@ -665,9 +662,20 @@ public final class GameSessionManager {
             throw new IllegalArgumentException("Saved session has invalid players or host");
         }
         Session session = new Session(snapshot.id(), snapshot.hostId());
-        session.auctions = new PropertyAuctionManager(players, ownership, economy);
         session.players.clear();
         session.players.addAll(snapshot.playerIds());
+        List<PropertyOwnership> restoredOwnerships = snapshot.ownerships();
+        List<PropertyDevelopmentManager.DevelopmentSnapshot> restoredDevelopment = snapshot.development();
+        if (!snapshot.sessionAssetsPresent()) {
+            restoredOwnerships = legacyOwnership.getAllOwnerships().entrySet().stream()
+                    .filter(entry -> session.players.contains(entry.getValue()))
+                    .map(entry -> new PropertyOwnership(entry.getKey(), entry.getValue())).toList();
+            java.util.Set<String> legacyPropertyIds = restoredOwnerships.stream()
+                    .map(PropertyOwnership::propertyId).collect(java.util.stream.Collectors.toSet());
+            restoredDevelopment = savedData == null ? List.of() : savedData.getDevelopmentStates().stream()
+                    .filter(state -> legacyPropertyIds.contains(state.propertyId())).toList();
+        }
+        initializeSessionAssets(session, restoredOwnerships, restoredDevelopment);
         if (snapshot.spectatorIds().stream().anyMatch(id -> !players.isRegistered(id)
                 || snapshot.playerIds().contains(id))) {
             throw new IllegalArgumentException("Saved session has invalid spectators");
@@ -706,14 +714,14 @@ public final class GameSessionManager {
         }
         session.pendingPurchase = snapshot.pendingPurchase().orElse(null);
         if (session.pendingPurchase != null && (!session.players.contains(session.pendingPurchase.playerId())
-                || ownership.isOwned(session.pendingPurchase.propertyId())
+                || session.ownership.isOwned(session.pendingPurchase.propertyId())
                 || session.pendingDebt != null)) {
             throw new IllegalArgumentException("Saved property offer is invalid");
         }
         session.pendingTrade = snapshot.pendingTrade().orElse(null);
         if (session.pendingTrade != null && (!session.players.contains(session.pendingTrade.sellerId())
                 || !session.players.contains(session.pendingTrade.buyerId())
-                || !ownership.isOwnedBy(session.pendingTrade.propertyId(), session.pendingTrade.sellerId()))) {
+                || !session.ownership.isOwnedBy(session.pendingTrade.propertyId(), session.pendingTrade.sellerId()))) {
             throw new IllegalArgumentException("Saved trade offer is invalid");
         }
         session.auctions.restore(snapshot.auctions());
@@ -736,7 +744,19 @@ public final class GameSessionManager {
         return new SessionSnapshot(session.id, session.hostId, savedStatus,
                 session.players, session.spectators, positions, turnState, Optional.ofNullable(session.pendingDebt),
                 Optional.ofNullable(session.pendingPurchase), Optional.ofNullable(session.pendingTrade), session.auctions == null
-                        ? List.of() : session.auctions.snapshots());
+                        ? List.of() : session.auctions.snapshots(),
+                session.ownership.getAllOwnerships().entrySet().stream()
+                        .map(entry -> new PropertyOwnership(entry.getKey(), entry.getValue())).toList(),
+                session.development.snapshots(), true);
+    }
+
+    private void initializeSessionAssets(Session session, List<PropertyOwnership> ownerships,
+                                         List<PropertyDevelopmentManager.DevelopmentSnapshot> development) {
+        session.ownership = new OwnershipManager(players);
+        for (PropertyOwnership ownership : ownerships) session.ownership.restoreOwnership(ownership);
+        session.development = new PropertyDevelopmentManager(session.ownership, economy);
+        session.development.restore(development);
+        session.auctions = new PropertyAuctionManager(players, session.ownership, economy);
     }
 
     private void persist() {
@@ -812,6 +832,8 @@ public final class GameSessionManager {
         private PendingPropertyOffer pendingPurchase;
         private TradeOffer pendingTrade;
         private PropertyAuctionManager auctions;
+        private OwnershipManager ownership;
+        private PropertyDevelopmentManager development;
 
         private Session(UUID id, UUID hostId) {
             this.id = id;
@@ -857,7 +879,10 @@ public final class GameSessionManager {
                                   Optional<PendingDebt> pendingDebt,
                                   Optional<PendingPropertyOffer> pendingPurchase,
                                   Optional<TradeOffer> pendingTrade,
-                                  List<PropertyAuctionManager.AuctionSnapshot> auctions) {
+                                  List<PropertyAuctionManager.AuctionSnapshot> auctions,
+                                  List<PropertyOwnership> ownerships,
+                                  List<PropertyDevelopmentManager.DevelopmentSnapshot> development,
+                                  boolean sessionAssetsPresent) {
         public static final Codec<SessionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.fieldOf("id").forGetter(SessionSnapshot::id),
                         UUID_CODEC.fieldOf("host_id").forGetter(SessionSnapshot::hostId),
@@ -877,7 +902,14 @@ public final class GameSessionManager {
                                 .forGetter(SessionSnapshot::pendingTrade),
                         PropertyAuctionManager.AuctionSnapshot.CODEC.listOf()
                                 .optionalFieldOf("auctions", List.of())
-                                .forGetter(SessionSnapshot::auctions))
+                                .forGetter(SessionSnapshot::auctions),
+                        PropertyOwnership.CODEC.listOf().optionalFieldOf("ownerships", List.of())
+                                .forGetter(SessionSnapshot::ownerships),
+                        PropertyDevelopmentManager.DevelopmentSnapshot.CODEC.listOf()
+                                .optionalFieldOf("development", List.of())
+                                .forGetter(SessionSnapshot::development),
+                        Codec.BOOL.optionalFieldOf("session_assets_present", false)
+                                .forGetter(SessionSnapshot::sessionAssetsPresent))
                         .apply(instance, SessionSnapshot::new));
         public SessionSnapshot {
             Objects.requireNonNull(id, "Session ID cannot be null");
@@ -891,6 +923,8 @@ public final class GameSessionManager {
             Objects.requireNonNull(pendingPurchase, "Pending purchase cannot be null");
             Objects.requireNonNull(pendingTrade, "Pending trade cannot be null");
             auctions = List.copyOf(auctions);
+            ownerships = List.copyOf(ownerships);
+            development = List.copyOf(development);
         }
     }
 
