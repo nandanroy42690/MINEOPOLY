@@ -18,6 +18,11 @@ public final class MineopolyPlayerEvents {
                 + "/mineopoly game resume.";
     }
 
+    static String reconnectNotice(String playerName) {
+        return playerName + " reconnected. MINEOPOLY game remains paused; host can resume with "
+                + "/mineopoly game resume.";
+    }
+
     public static void registerEvents() {
 
         ServerPlayConnectionEvents.JOIN.register(
@@ -39,14 +44,13 @@ public final class MineopolyPlayerEvents {
                             .getForPlayer(minecraftPlayer.getUUID())
                             .filter(session -> session.status() == com.mineopoly.game.GameStatus.PAUSED)
                             .ifPresent(session -> {
-                                minecraftPlayer.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                                        "Your MINEOPOLY game is paused. The host can resume it with "
-                                                + "/mineopoly game resume."));
-                                var host = server.getPlayerList().getPlayer(session.hostId());
-                                if (host != null && !host.getUUID().equals(minecraftPlayer.getUUID())) {
-                                    host.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                                            minecraftPlayer.getName().getString()
-                                                    + " reconnected. Resume with /mineopoly game resume when ready."));
+                                var notice = net.minecraft.network.chat.Component.literal(
+                                        reconnectNotice(minecraftPlayer.getName().getString()));
+                                for (var participantId : session.playerIds()) {
+                                    var participant = server.getPlayerList().getPlayer(participantId);
+                                    if (participant != null) {
+                                        participant.sendSystemMessage(notice);
+                                    }
                                 }
                             });
 
