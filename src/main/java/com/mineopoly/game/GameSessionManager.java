@@ -796,7 +796,8 @@ public final class GameSessionManager {
     public record PositionSnapshot(UUID playerId, int positionIndex) {
         public static final Codec<PositionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.fieldOf("player_id").forGetter(PositionSnapshot::playerId),
-                        Codec.INT.fieldOf("position").forGetter(PositionSnapshot::positionIndex))
+                        Codec.intRange(0, BoardConfig.PERIMETER_SIZE - 1)
+                                .fieldOf("position").forGetter(PositionSnapshot::positionIndex))
                         .apply(instance, PositionSnapshot::new));
         public PositionSnapshot {
             Objects.requireNonNull(playerId, "Player ID cannot be null");
@@ -854,7 +855,8 @@ public final class GameSessionManager {
                 instance.group(UUID_CODEC.fieldOf("debtor_id").forGetter(PendingDebt::debtorId),
                         UUID_CODEC.optionalFieldOf("creditor_id")
                                 .forGetter(debt -> Optional.ofNullable(debt.creditorId())),
-                        Codec.INT.fieldOf("amount").forGetter(PendingDebt::amount),
+                        Codec.intRange(1, Integer.MAX_VALUE).fieldOf("amount")
+                                .forGetter(PendingDebt::amount),
                         safeEnumCodec(DebtPurpose.class)
                                 .optionalFieldOf("purpose", DebtPurpose.STANDARD)
                                 .forGetter(PendingDebt::purpose))
@@ -875,7 +877,10 @@ public final class GameSessionManager {
     public record PendingPropertyOffer(UUID playerId, String propertyId) {
         public static final Codec<PendingPropertyOffer> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(UUID_CODEC.fieldOf("player_id").forGetter(PendingPropertyOffer::playerId),
-                        Codec.STRING.fieldOf("property_id").forGetter(PendingPropertyOffer::propertyId))
+                        Codec.STRING.validate(propertyId -> propertyId == null || propertyId.isBlank()
+                                        ? DataResult.error(() -> "Property ID cannot be blank")
+                                        : DataResult.success(propertyId))
+                                .fieldOf("property_id").forGetter(PendingPropertyOffer::propertyId))
                         .apply(instance, PendingPropertyOffer::new));
         public PendingPropertyOffer {
             Objects.requireNonNull(playerId, "Player ID cannot be null");
@@ -889,7 +894,8 @@ public final class GameSessionManager {
                 instance.group(Codec.STRING.fieldOf("property_id").forGetter(TradeOffer::propertyId),
                         UUID_CODEC.fieldOf("seller_id").forGetter(TradeOffer::sellerId),
                         UUID_CODEC.fieldOf("buyer_id").forGetter(TradeOffer::buyerId),
-                        Codec.INT.fieldOf("price").forGetter(TradeOffer::price))
+                        Codec.intRange(0, Integer.MAX_VALUE).fieldOf("price")
+                                .forGetter(TradeOffer::price))
                         .apply(instance, TradeOffer::new));
         public TradeOffer {
             Objects.requireNonNull(propertyId, "Property ID cannot be null");
