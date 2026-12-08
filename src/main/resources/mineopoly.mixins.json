@@ -6,7 +6,8 @@
 		"ExampleMixin",
 		"ServerExplosionMixin",
 		"PistonStructureResolverMixin",
-		"FlowingFluidMixin"
+		"FlowingFluidMixin",
+		"FireBlockMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

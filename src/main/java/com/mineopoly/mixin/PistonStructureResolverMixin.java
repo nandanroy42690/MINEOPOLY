@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PistonStructureResolverMixin {
     @Shadow @Final private Level level;
     @Shadow @Final private BlockPos pistonPos;
+    @Shadow @Final private Direction pistonDirection;
     @Shadow @Final private Direction pushDirection;
     @Shadow @Final private boolean extending;
 
@@ -29,16 +30,19 @@ public abstract class PistonStructureResolverMixin {
             return;
         }
 
-        BlockPos headPosition = pistonPos.relative(pushDirection);
-        if (MineopolyBoardProtection.isProtectedPosition(serverLevel, headPosition)
+        BlockPos headPosition = pistonPos.relative(pistonDirection);
+        if (MineopolyBoardProtection.isProtectedPosition(serverLevel, pistonPos)
+                || MineopolyBoardProtection.isProtectedPosition(serverLevel, headPosition)
                 || (extending && MineopolyBoardProtection.isProtectedPosition(
-                        serverLevel, headPosition.relative(pushDirection)))) {
+                        serverLevel, headPosition.relative(pistonDirection)))) {
             callback.setReturnValue(false);
             return;
         }
 
         boolean touchesProtectedPosition = getToPush().stream()
-                .anyMatch(pos -> MineopolyBoardProtection.isProtectedPosition(serverLevel, pos))
+                .anyMatch(pos -> MineopolyBoardProtection.isProtectedPosition(serverLevel, pos)
+                        || MineopolyBoardProtection.isProtectedPosition(
+                                serverLevel, pos.relative(pushDirection)))
                 || getToDestroy().stream()
                 .anyMatch(pos -> MineopolyBoardProtection.isProtectedPosition(serverLevel, pos));
         if (touchesProtectedPosition) {
