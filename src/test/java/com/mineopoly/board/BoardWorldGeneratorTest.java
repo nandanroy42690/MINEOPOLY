@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BoardWorldGeneratorTest {
@@ -116,6 +117,23 @@ class BoardWorldGeneratorTest {
         assertEquals(Blocks.WHITE_CONCRETE,
                 BoardWorldGenerator.expectedFloorBlock(
                         new BoardPosition(2, 8), board, 4, 0));
+    }
+
+    @Test
+    void everyBoardCoordinateHasAValidMarkerLogoAndInstructionBlock() {
+        for (int tileX = 0; tileX < BoardConfig.BOARD_SIZE_CHUNKS; tileX++) {
+            for (int tileZ = 0; tileZ < BoardConfig.BOARD_SIZE_CHUNKS; tileZ++) {
+                var position = new BoardPosition(tileX, tileZ);
+                for (int localX = 0; localX < BoardConfig.CHUNK_SIZE_BLOCKS; localX++) {
+                    for (int localZ = 0; localZ < BoardConfig.CHUNK_SIZE_BLOCKS; localZ++) {
+                        assertNotNull(BoardWorldGenerator.expectedFloorBlock(
+                                        position, board, localX, localZ),
+                                "Missing floor block at tile " + position
+                                        + " local coordinate " + localX + "," + localZ);
+                    }
+                }
+            }
+        }
     }
 
     @Test
