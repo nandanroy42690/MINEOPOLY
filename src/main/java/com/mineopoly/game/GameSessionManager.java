@@ -136,6 +136,31 @@ public final class GameSessionManager {
         return view(session);
     }
 
+    /** Adds a registered player as a read-only observer without changing turn order. */
+    public synchronized SessionView spectate(UUID sessionId, UUID playerId) {
+        Session session = requireSession(sessionId);
+        requireRegistered(playerId);
+        requireNoSession(playerId);
+        if (session.status == GameStatus.FINISHED || session.status == GameStatus.CANCELLED) {
+            throw new IllegalStateException("This game is no longer available to spectate.");
+        }
+        session.spectators.add(playerId);
+        playerSessions.put(playerId, session.id);
+        persist();
+        return view(session);
+    }
+
+    /** Removes an observer from a session without affecting its players or game state. */
+    public synchronized SessionView stopSpectating(UUID sessionId, UUID playerId) {
+        Session session = requireSession(sessionId);
+        if (!session.spectators.remove(playerId)) {
+            throw new IllegalStateException("You are not spectating this game.");
+        }
+        playerSessions.remove(playerId, session.id);
+        persist();
+        return view(session);
+    }
+
     public synchronized SessionView start(UUID sessionId, UUID actorId) {
         Session session = requireHost(sessionId, actorId);
         if (session.status != GameStatus.READY) {
@@ -474,7 +499,8 @@ public final class GameSessionManager {
     public synchronized Optional<SessionView> pauseForDisconnect(UUID playerId) {
         UUID sessionId = playerSessions.get(Objects.requireNonNull(playerId));
         Session session = sessionId == null ? null : sessions.get(sessionId);
-        if (session == null || session.status != GameStatus.IN_PROGRESS) return Optional.empty();
+        if (session == null || !session.players.contains(playerId)
+                || session.status != GameStatus.IN_PROGRESS) return Optional.empty();
         session.status = GameStatus.PAUSED;
         if (playerId.equals(session.hostId)) {
             session.players.stream().filter(id -> !id.equals(playerId)).findFirst()
@@ -566,7 +592,7 @@ public final class GameSessionManager {
         }
         session.winnerId = winnerId;
         session.status = GameStatus.FINISHED;
-        session.players.forEach(playerSessions::remove);
+        clearSessionMembership(session);
         persist();
         return view(session);
     }
@@ -577,8 +603,9 @@ public final class GameSessionManager {
             throw new IllegalStateException("This game has already ended.");
         }
         session.status = GameStatus.CANCELLED;
-        session.players.forEach(playerSessions::remove);
+        clearSessionMembership(session);
         session.players.clear();
+        session.spectators.clear();
         session.winnerId = null;
         persist();
         return view(session);
@@ -615,11 +642,13 @@ public final class GameSessionManager {
             try {
                 Session session = restoreOne(snapshot);
                 if (sessions.containsKey(session.id)
-                        || session.players.stream().anyMatch(playerSessions::containsKey)) {
+                        || java.util.stream.Stream.concat(session.players.stream(), session.spectators.stream())
+                                .anyMatch(playerSessions::containsKey)) {
                     continue;
                 }
                 sessions.put(session.id, session);
                 session.players.forEach(player -> playerSessions.put(player, session.id));
+                session.spectators.forEach(player -> playerSessions.put(player, session.id));
                 restored++;
             } catch (RuntimeException ignored) {
                 // Skip stale or malformed saves so they do not prevent server startup.
@@ -639,6 +668,14 @@ public final class GameSessionManager {
         session.auctions = new PropertyAuctionManager(players, ownership, economy);
         session.players.clear();
         session.players.addAll(snapshot.playerIds());
+        if (snapshot.spectatorIds().stream().anyMatch(id -> !players.isRegistered(id)
+                || snapshot.playerIds().contains(id))) {
+            throw new IllegalArgumentException("Saved session has invalid spectators");
+        }
+        if (snapshot.spectatorIds().stream().distinct().count() != snapshot.spectatorIds().size()) {
+            throw new IllegalArgumentException("Saved session has duplicate spectators");
+        }
+        session.spectators.addAll(snapshot.spectatorIds());
         session.status = snapshot.status() == GameStatus.IN_PROGRESS
                 ? GameStatus.PAUSED : snapshot.status();
         if (session.status == GameStatus.FINISHED || session.status == GameStatus.CANCELLED) {
@@ -697,7 +734,7 @@ public final class GameSessionManager {
         GameStatus savedStatus = session.status == GameStatus.IN_PROGRESS
                 ? GameStatus.PAUSED : session.status;
         return new SessionSnapshot(session.id, session.hostId, savedStatus,
-                session.players, positions, turnState, Optional.ofNullable(session.pendingDebt),
+                session.players, session.spectators, positions, turnState, Optional.ofNullable(session.pendingDebt),
                 Optional.ofNullable(session.pendingPurchase), Optional.ofNullable(session.pendingTrade), session.auctions == null
                         ? List.of() : session.auctions.snapshots());
     }
@@ -710,11 +747,16 @@ public final class GameSessionManager {
         if (session.players.size() == 1) {
             session.winnerId = session.players.get(0);
             session.status = GameStatus.FINISHED;
-            session.players.forEach(playerSessions::remove);
         } else {
             session.status = GameStatus.FINISHED;
-            session.players.forEach(playerSessions::remove);
         }
+        clearSessionMembership(session);
+    }
+
+    private void clearSessionMembership(Session session) {
+        session.players.forEach(playerSessions::remove);
+        session.spectators.forEach(playerSessions::remove);
+        session.spectators.clear();
     }
 
     private void updateWaitingStatus(Session session) {
@@ -750,7 +792,7 @@ public final class GameSessionManager {
     private SessionView view(Session session) {
         UUID current = session.turns == null ? null : session.turns.getCurrentPlayerId();
         return new SessionView(session.id, session.hostId, session.status,
-                session.players, current, session.winnerId, session.positions.entrySet().stream()
+                session.players, session.spectators, current, session.winnerId, session.positions.entrySet().stream()
                         .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,
                                 entry -> entry.getValue().getPositionIndex())), session.pendingPurchase,
                 session.pendingTrade);
@@ -760,6 +802,7 @@ public final class GameSessionManager {
         private final UUID id;
         private UUID hostId;
         private final List<UUID> players = new ArrayList<>();
+        private final List<UUID> spectators = new ArrayList<>();
         private GameStatus status = GameStatus.WAITING;
         private TurnManager turns;
         private DiceManager dice;
@@ -778,11 +821,12 @@ public final class GameSessionManager {
     }
 
     public record SessionView(UUID id, UUID hostId, GameStatus status,
-                              List<UUID> playerIds, UUID currentPlayerId,
+                              List<UUID> playerIds, List<UUID> spectatorIds, UUID currentPlayerId,
                               UUID winnerId, Map<UUID, Integer> playerPositions,
                               PendingPropertyOffer pendingPurchase, TradeOffer pendingTrade) {
         public SessionView {
             playerIds = Collections.unmodifiableList(new ArrayList<>(playerIds));
+            spectatorIds = Collections.unmodifiableList(new ArrayList<>(spectatorIds));
             playerPositions = Collections.unmodifiableMap(new LinkedHashMap<>(playerPositions));
         }
         public Optional<UUID> currentPlayer() { return Optional.ofNullable(currentPlayerId); }
@@ -808,7 +852,7 @@ public final class GameSessionManager {
     }
 
     public record SessionSnapshot(UUID id, UUID hostId, GameStatus status,
-                                  List<UUID> playerIds, List<PositionSnapshot> positions,
+                                  List<UUID> playerIds, List<UUID> spectatorIds, List<PositionSnapshot> positions,
                                   Optional<TurnManager.Snapshot> turnState,
                                   Optional<PendingDebt> pendingDebt,
                                   Optional<PendingPropertyOffer> pendingPurchase,
@@ -819,6 +863,8 @@ public final class GameSessionManager {
                         UUID_CODEC.fieldOf("host_id").forGetter(SessionSnapshot::hostId),
                         STATUS_CODEC.fieldOf("status").forGetter(SessionSnapshot::status),
                         UUID_CODEC.listOf().fieldOf("players").forGetter(SessionSnapshot::playerIds),
+                        UUID_CODEC.listOf().optionalFieldOf("spectators", List.of())
+                                .forGetter(SessionSnapshot::spectatorIds),
                         PositionSnapshot.CODEC.listOf().optionalFieldOf("positions", List.of())
                                 .forGetter(SessionSnapshot::positions),
                         TurnManager.Snapshot.CODEC.optionalFieldOf("turn_state")
@@ -838,6 +884,7 @@ public final class GameSessionManager {
             Objects.requireNonNull(hostId, "Host ID cannot be null");
             Objects.requireNonNull(status, "Status cannot be null");
             playerIds = List.copyOf(playerIds);
+            spectatorIds = List.copyOf(spectatorIds);
             positions = List.copyOf(positions);
             Objects.requireNonNull(turnState, "Turn state cannot be null");
             Objects.requireNonNull(pendingDebt, "Pending debt cannot be null");

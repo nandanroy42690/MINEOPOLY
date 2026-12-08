@@ -107,6 +107,36 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void spectatorsPersistWithoutJoiningTurnOrderOrPausingGamesOnDisconnect() {
+        UUID spectator = UUID.randomUUID();
+        players.registerPlayer(spectator, "Spectator");
+        var saved = new MineopolySavedData();
+        players.getPlayers().forEach(saved::savePlayer);
+        var economy = new EconomyManager(players, saved);
+        var ownership = new OwnershipManager(players, saved);
+        var running = new GameSessionManager(players, economy, ownership, saved);
+        var lobby = running.create(host);
+        running.join(lobby.id(), guest);
+        running.start(lobby.id(), host);
+
+        var observed = running.spectate(lobby.id(), spectator);
+        assertEquals(List.of(host, guest), observed.playerIds());
+        assertEquals(List.of(spectator), observed.spectatorIds());
+        assertEquals(host, observed.currentPlayerId());
+        assertTrue(running.pauseForDisconnect(spectator).isEmpty());
+        assertEquals(GameStatus.IN_PROGRESS, running.get(lobby.id()).orElseThrow().status());
+
+        var restored = new GameSessionManager(players, economy, ownership, saved);
+        assertEquals(1, restored.restore(saved.getGameSessions()));
+        assertEquals(List.of(spectator), restored.get(lobby.id()).orElseThrow().spectatorIds());
+        assertEquals(lobby.id(), restored.getForPlayer(spectator).orElseThrow().id());
+        assertEquals(host, restored.get(lobby.id()).orElseThrow().currentPlayerId());
+
+        restored.stopSpectating(lobby.id(), spectator);
+        assertTrue(restored.getForPlayer(spectator).isEmpty());
+    }
+
+    @Test
     void hostCanSkipPausedDisconnectedTurnWithoutRolling() {
         var lobby = sessions.create(host);
         sessions.join(lobby.id(), guest);

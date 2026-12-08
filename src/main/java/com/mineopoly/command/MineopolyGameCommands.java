@@ -133,7 +133,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|status|scoreboard|leaderboard|assets|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|spectate|unwatch|status|scoreboard|leaderboard|assets|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -169,6 +169,38 @@ public final class MineopolyGameCommands {
                                                         return 0;
                                                     }
                                                 })))
+                                .then(Commands.literal("spectate")
+                                        .then(Commands.argument("session", StringArgumentType.word())
+                                                .executes(context -> {
+                                                    var source = context.getSource();
+                                                    try {
+                                                        UUID id = UUID.fromString(StringArgumentType.getString(context, "session"));
+                                                        UUID viewer = source.getPlayerOrException().getUUID();
+                                                        var session = manager(source).spectate(id, viewer);
+                                                        broadcastToSession(source, session, Component.literal(
+                                                                playerLabel(MineopolyServer.getPlayerManager(source.getServer()), viewer)
+                                                                        + " is now spectating."));
+                                                        return 1;
+                                                    } catch (Exception exception) {
+                                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                                        return 0;
+                                                    }
+                                                })))
+                                .then(Commands.literal("unwatch").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID viewer = source.getPlayerOrException().getUUID();
+                                        var session = manager(source).getForPlayer(viewer)
+                                                .filter(view -> view.spectatorIds().contains(viewer))
+                                                .orElseThrow(() -> new IllegalStateException("You are not spectating a game."));
+                                        manager(source).stopSpectating(session.id(), viewer);
+                                        source.sendSuccess(() -> Component.literal("You left the spectator list."), false);
+                                        return 1;
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
                                 .then(Commands.literal("list").executes(context -> {
                                     var source = context.getSource();
                                     var all = manager(source).getSessions();
@@ -886,6 +918,10 @@ public final class MineopolyGameCommands {
         for (UUID participantId : session.playerIds()) {
             var participant = source.getServer().getPlayerList().getPlayer(participantId);
             if (participant != null) participant.sendSystemMessage(message);
+        }
+        for (UUID spectatorId : session.spectatorIds()) {
+            var spectator = source.getServer().getPlayerList().getPlayer(spectatorId);
+            if (spectator != null) spectator.sendSystemMessage(message);
         }
     }
 
