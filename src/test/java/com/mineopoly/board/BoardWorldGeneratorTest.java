@@ -121,6 +121,7 @@ class BoardWorldGeneratorTest {
 
     @Test
     void everyBoardCoordinateHasAValidMarkerLogoAndInstructionBlock() {
+        int floorPositions = 0;
         for (int tileX = 0; tileX < BoardConfig.BOARD_SIZE_CHUNKS; tileX++) {
             for (int tileZ = 0; tileZ < BoardConfig.BOARD_SIZE_CHUNKS; tileZ++) {
                 var position = new BoardPosition(tileX, tileZ);
@@ -130,10 +131,12 @@ class BoardWorldGeneratorTest {
                                         position, board, localX, localZ),
                                 "Missing floor block at tile " + position
                                         + " local coordinate " + localX + "," + localZ);
+                        floorPositions++;
                     }
                 }
             }
         }
+        assertEquals(36_864, floorPositions);
     }
 
     @Test
