@@ -7,6 +7,9 @@ import com.mineopoly.ownership.PropertyOwnership;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.PlayerColor;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Dynamic;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.server.MinecraftServer;
@@ -93,27 +96,45 @@ public final class MineopolySavedData extends SavedData {
         }
     }
 
-    private static final Codec<UUID> UUID_CODEC =
-            Codec.STRING.xmap(UUID::fromString, UUID::toString);
+    private static final Codec<UUID> UUID_CODEC = Codec.STRING.comapFlatMap(value -> {
+        try {
+            return DataResult.success(UUID.fromString(value));
+        } catch (IllegalArgumentException exception) {
+            return DataResult.error(() -> "Invalid UUID: " + value);
+        }
+    }, UUID::toString);
 
     private static final Codec<PlayerColor> PLAYER_COLOR_CODEC =
-            Codec.STRING.xmap(PlayerColor::valueOf, PlayerColor::name);
+            enumCodec(PlayerColor.class);
 
     private static final Codec<GameStatus> GAME_STATUS_CODEC =
-            Codec.STRING.xmap(GameStatus::valueOf, GameStatus::name);
+            enumCodec(GameStatus.class);
+
+    private static <E extends Enum<E>> Codec<E> enumCodec(Class<E> enumClass) {
+        return Codec.STRING.comapFlatMap(value -> {
+            try {
+                return DataResult.success(Enum.valueOf(enumClass, value));
+            } catch (IllegalArgumentException exception) {
+                return DataResult.error(() -> "Invalid " + enumClass.getSimpleName() + ": " + value);
+            }
+        }, Enum::name);
+    }
 
     private static final Codec<MineopolyPlayer> PLAYER_CODEC =
         RecordCodecBuilder.create(instance -> instance.group(
                 UUID_CODEC.fieldOf("player_id")
                         .forGetter(MineopolyPlayer::playerId),
 
-                Codec.STRING.fieldOf("username")
+                Codec.STRING.validate(username -> username == null || username.isBlank()
+                                ? DataResult.error(() -> "Player username cannot be blank")
+                                : DataResult.success(username))
+                        .fieldOf("username")
                         .forGetter(MineopolyPlayer::username),
 
                 PLAYER_COLOR_CODEC.fieldOf("color")
                         .forGetter(MineopolyPlayer::color),
 
-                Codec.INT.optionalFieldOf(
+                Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf(
                         "balance",
                         MineopolyPlayer.STARTING_BALANCE
                 ).forGetter(MineopolyPlayer::balance)
@@ -122,12 +143,22 @@ public final class MineopolySavedData extends SavedData {
 
     private static final Codec<PropertyOwnership> OWNERSHIP_CODEC =
             RecordCodecBuilder.create(instance -> instance.group(
-                    Codec.STRING.fieldOf("property_id")
+                    Codec.STRING.validate(propertyId -> propertyId == null || propertyId.isBlank()
+                                    ? DataResult.error(() -> "Property id cannot be blank")
+                                    : DataResult.success(propertyId))
+                            .fieldOf("property_id")
                             .forGetter(PropertyOwnership::propertyId),
 
                     UUID_CODEC.fieldOf("owner_id")
                             .forGetter(PropertyOwnership::ownerId)
             ).apply(instance, PropertyOwnership::new));
+
+    /* Preserve malformed entries during decode long enough to skip them individually. */
+    private static final Codec<Either<MineopolyPlayer, Dynamic<?>>> PLAYER_ENTRY_CODEC =
+            Codec.either(PLAYER_CODEC, Codec.PASSTHROUGH);
+
+    private static final Codec<Either<PropertyOwnership, Dynamic<?>>> OWNERSHIP_ENTRY_CODEC =
+            Codec.either(OWNERSHIP_CODEC, Codec.PASSTHROUGH);
 
     public static final Codec<MineopolySavedData> CODEC =
             RecordCodecBuilder.create(instance -> instance.group(
@@ -136,15 +167,17 @@ public final class MineopolySavedData extends SavedData {
                             .optionalFieldOf("schema_version", 0)
                             .forGetter(data -> data.schemaVersion),
 
-                    Codec.list(PLAYER_CODEC)
+                    Codec.list(PLAYER_ENTRY_CODEC)
                             .optionalFieldOf("players", List.of())
-                            .forGetter(data ->
-                                    new ArrayList<>(data.players.values())),
+                            .forGetter(data -> data.players.values().stream()
+                                    .map(Either::<MineopolyPlayer, Dynamic<?>>left)
+                                    .toList()),
 
-                    Codec.list(OWNERSHIP_CODEC)
+                    Codec.list(OWNERSHIP_ENTRY_CODEC)
                             .optionalFieldOf("ownerships", List.of())
-                            .forGetter(data ->
-                                    new ArrayList<>(data.ownerships.values())),
+                            .forGetter(data -> data.ownerships.values().stream()
+                                    .map(Either::<PropertyOwnership, Dynamic<?>>left)
+                                    .toList()),
 
                     GAME_STATUS_CODEC
                             .optionalFieldOf(
@@ -192,6 +225,10 @@ public final class MineopolySavedData extends SavedData {
 
     private boolean needsMigration;
 
+    private int droppedPlayerEntries;
+
+    private int droppedOwnershipEntries;
+
     /**
      * Creates fresh saved data.
      */
@@ -203,8 +240,8 @@ public final class MineopolySavedData extends SavedData {
      */
     private MineopolySavedData(
             int schemaVersion,
-            List<MineopolyPlayer> players,
-            List<PropertyOwnership> ownerships,
+            List<Either<MineopolyPlayer, Dynamic<?>>> players,
+            List<Either<PropertyOwnership, Dynamic<?>>> ownerships,
             GameStatus gameStatus,
             List<GameSessionManager.SessionSnapshot> gameSessions,
             List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates,
@@ -215,16 +252,24 @@ public final class MineopolySavedData extends SavedData {
         }
         this.needsMigration = schemaVersion < CURRENT_SCHEMA_VERSION;
         this.schemaVersion = CURRENT_SCHEMA_VERSION;
-        for (MineopolyPlayer player : players) {
-            this.players.put(player.playerId(), player);
+        for (Either<MineopolyPlayer, Dynamic<?>> entry : players) {
+            if (entry.left().isPresent()) {
+                MineopolyPlayer player = entry.left().orElseThrow();
+                this.players.put(player.playerId(), player);
+            } else {
+                droppedPlayerEntries++;
+            }
         }
 
-        for (PropertyOwnership ownership : ownerships) {
-            this.ownerships.put(
-                    ownership.propertyId(),
-                    ownership
-            );
+        for (Either<PropertyOwnership, Dynamic<?>> entry : ownerships) {
+            if (entry.left().isPresent()) {
+                PropertyOwnership ownership = entry.left().orElseThrow();
+                this.ownerships.put(ownership.propertyId(), ownership);
+            } else {
+                droppedOwnershipEntries++;
+            }
         }
+        needsMigration |= droppedPlayerEntries > 0 || droppedOwnershipEntries > 0;
 
         this.gameStatus = gameStatus;
         this.gameSessions = new ArrayList<>(gameSessions);
@@ -242,6 +287,15 @@ public final class MineopolySavedData extends SavedData {
         if (data.needsMigration) {
             data.needsMigration = false;
             data.setDirty();
+        }
+        if (data.droppedPlayerEntries > 0 || data.droppedOwnershipEntries > 0) {
+            com.mineopoly.MINEOPOLY.LOGGER.warn(
+                    "Skipped {} malformed MINEOPOLY player entries and {} ownership entries during save recovery.",
+                    data.droppedPlayerEntries,
+                    data.droppedOwnershipEntries
+            );
+            data.droppedPlayerEntries = 0;
+            data.droppedOwnershipEntries = 0;
         }
         return data;
     }

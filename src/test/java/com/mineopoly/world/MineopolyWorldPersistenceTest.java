@@ -61,6 +61,35 @@ class MineopolyWorldPersistenceTest {
     }
 
     @Test
+    void malformedPlayerAndOwnershipEntriesDoNotDiscardValidRecords() {
+        var json = com.google.gson.JsonParser.parseString("""
+                {
+                  "schema_version":1,
+                  "players":[
+                    {"player_id":"00000000-0000-0000-0000-000000000001","username":"Valid","color":"RED","balance":900},
+                    {"player_id":"not-a-uuid","username":"Broken","color":"RED","balance":900}
+                  ],
+                  "ownerships":[
+                    {"property_id":"plains_1","owner_id":"00000000-0000-0000-0000-000000000001"},
+                    {"property_id":"broken","owner_id":"not-a-uuid"}
+                  ]
+                }
+                """);
+
+        var restored = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        var encoded = MineopolySavedData.CODEC
+                .encodeStart(JsonOps.INSTANCE, restored)
+                .getOrThrow()
+                .getAsJsonObject();
+
+        assertEquals(1, restored.getPlayers().size());
+        assertEquals("Valid", restored.getPlayers().getFirst().username());
+        assertEquals(1, restored.getOwnerships().size());
+        assertEquals(1, encoded.getAsJsonArray("players").size());
+        assertEquals(1, encoded.getAsJsonArray("ownerships").size());
+    }
+
+    @Test
     void earlierBoardGenerationVersionCanBeIdentifiedForUpgrade() {
         var oldState = new MineopolySavedData.BoardGeneration(
                 "minecraft:overworld", 160, -32, 1, true
