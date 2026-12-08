@@ -59,7 +59,7 @@ public final class MineopolyBoardProtection {
         }
 
         return MineopolyServer.getSavedData(level.getServer()).getBoardGeneration()
-                .filter(generation -> generation.dimension().equals(level.dimension().toString()))
+                .filter(generation -> generation.matchesDimension(MineopolyDimension.ID.toString()))
                 .map(generation -> containsProtectedBoardBlock(generation, pos))
                 .orElse(false);
     }
@@ -70,7 +70,7 @@ public final class MineopolyBoardProtection {
         }
 
         var generation = MineopolyServer.getSavedData(level.getServer()).getBoardGeneration()
-                .filter(board -> board.dimension().equals(level.dimension().toString()));
+                .filter(board -> board.matchesDimension(MineopolyDimension.ID.toString()));
         if (generation.isEmpty()) {
             return positions;
         }

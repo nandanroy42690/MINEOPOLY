@@ -886,7 +886,7 @@ public final class MineopolyGameCommands {
         if (!player.level().dimension().equals(MineopolyDimension.KEY)) return "";
         var generation = MineopolyServer.getSavedData(source.getServer()).getBoardGeneration()
                 .filter(com.mineopoly.data.MineopolySavedData.BoardGeneration::complete)
-                .filter(saved -> saved.dimension().equals(MineopolyDimension.KEY.toString()));
+                .filter(saved -> saved.matchesDimension(MineopolyDimension.ID.toString()));
         if (generation.isEmpty()) return " | No generated board is available for token movement.";
 
         var level = MineopolyDimension.getLevel(source.getServer());

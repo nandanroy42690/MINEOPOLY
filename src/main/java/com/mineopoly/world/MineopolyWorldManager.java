@@ -52,7 +52,7 @@ public final class MineopolyWorldManager {
         MineopolyWorldBounds bounds =
                 MineopolyWorldConfig.boundsAt(originX, originZ);
 
-        String dimension = level.dimension().toString();
+        String dimension = MineopolyDimension.ID.toString();
 
         var existing = savedData.getBoardGeneration();
 
@@ -227,8 +227,10 @@ public final class MineopolyWorldManager {
                         );
 
         // Ensure saved generation belongs to this dimension.
-        if (!generation.dimension().equals(
-                level.dimension().toString()
+        if (!generation.matchesLocation(
+                MineopolyDimension.ID.toString(),
+                generation.originX(),
+                generation.originZ()
         ) || generation.version() >
                 MineopolyWorldConfig.GENERATION_VERSION) {
 

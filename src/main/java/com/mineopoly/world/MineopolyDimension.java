@@ -2,15 +2,18 @@ package com.mineopoly.world;
 
 import com.mineopoly.MINEOPOLY;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 public final class MineopolyDimension {
 
+    public static final Identifier ID = MINEOPOLY.id("mineopoly");
+
     public static final ResourceKey<Level> KEY =
             ResourceKey.create(
                     net.minecraft.core.registries.Registries.DIMENSION,
-                    MINEOPOLY.id("mineopoly")
+                    ID
             );
 
     private MineopolyDimension() {

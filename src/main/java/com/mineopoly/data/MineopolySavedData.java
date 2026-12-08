@@ -35,6 +35,10 @@ public final class MineopolySavedData extends SavedData {
             boolean complete,
             boolean plateauPrepared
     ) {
+        public BoardGeneration {
+            dimension = canonicalDimensionId(dimension);
+        }
+
         public BoardGeneration(String dimension, int originX, int originZ, int version, boolean complete) {
             this(dimension, originX, originZ, version, complete, false);
         }
@@ -60,9 +64,25 @@ public final class MineopolySavedData extends SavedData {
         }
 
         public boolean matchesLocation(String dimension, int originX, int originZ) {
-            return this.dimension.equals(dimension)
+            return matchesDimension(dimension)
                     && this.originX == originX
                     && this.originZ == originZ;
+        }
+
+        public boolean matchesDimension(String dimension) {
+            return this.dimension.equals(canonicalDimensionId(dimension));
+        }
+
+        /** Converts legacy ResourceKey.toString() values to a parseable dimension ID. */
+        private static String canonicalDimensionId(String dimension) {
+            if (dimension == null) {
+                return null;
+            }
+            String prefix = "ResourceKey[minecraft:dimension / ";
+            if (dimension.startsWith(prefix) && dimension.endsWith("]")) {
+                return dimension.substring(prefix.length(), dimension.length() - 1);
+            }
+            return dimension;
         }
 
         public boolean isReadyForGeneration(int currentVersion) {
