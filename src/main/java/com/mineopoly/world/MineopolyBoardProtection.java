@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Protects the generated board and support plateau from ordinary player edits. */
+/** Protects the generated board, support plateau, and surrounding landscape from edits. */
 public final class MineopolyBoardProtection {
     private MineopolyBoardProtection() { }
 
@@ -91,14 +91,12 @@ public final class MineopolyBoardProtection {
 
     static boolean containsProtectedBoardBlock(MineopolySavedData.BoardGeneration generation,
                                                 BlockPos pos) {
-        int minX = generation.originX();
-        int minZ = generation.originZ();
-        long maxXExclusive = (long) minX + BoardConfig.BOARD_SIZE_BLOCKS;
-        long maxZExclusive = (long) minZ + BoardConfig.BOARD_SIZE_BLOCKS;
-        int minY = MineopolyWorldConfig.PLATEAU_Y_LEVEL;
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(
+                generation.originX(), generation.originZ());
+        int minY = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
         int maxYExclusive = BoardConfig.BOARD_Y_LEVEL + 2;
-        return pos.getX() >= minX && pos.getX() < maxXExclusive
-                && pos.getZ() >= minZ && pos.getZ() < maxZExclusive
+        return pos.getX() >= landscape.minX() && pos.getX() < landscape.maxXExclusive()
+                && pos.getZ() >= landscape.minZ() && pos.getZ() < landscape.maxZExclusive()
                 && pos.getY() >= minY && pos.getY() < maxYExclusive;
     }
 }
