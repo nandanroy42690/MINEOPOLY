@@ -235,7 +235,7 @@ public final class MineopolyGameCommands {
                                                 .orElseThrow(() -> new IllegalStateException(
                                                         "You are not in a MINEOPOLY game."));
                                         var players = MineopolyServer.getPlayerManager(source.getServer());
-                                        var economy = MineopolyServer.getEconomyManager(source.getServer());
+                                        var manager = manager(source);
                                         source.sendSuccess(() -> Component.literal("MINEOPOLY scoreboard | "
                                                 + session.status()).withStyle(ChatFormatting.GOLD), false);
                                         for (UUID id : session.playerIds()) {
@@ -245,7 +245,7 @@ public final class MineopolyGameCommands {
                                             Integer position = session.playerPositions().get(id);
                                             String marker = id.equals(session.currentPlayerId()) ? "  < TURN" : "";
                                             String row = name + " | balance: $"
-                                                    + economy.getBalance(id).orElse(0)
+                                                    + manager.getBalance(session.id(), id).orElse(0)
                                                     + (position == null ? "" : " | tile: " + (position + 1)
                                                             + " (" + com.mineopoly.board.BoardTileLabel.forIndex(position) + ")")
                                                     + marker;
@@ -265,10 +265,10 @@ public final class MineopolyGameCommands {
                                                 .orElseThrow(() -> new IllegalStateException(
                                                         "You are not in a MINEOPOLY game."));
                                         var players = MineopolyServer.getPlayerManager(source.getServer());
-                                        var economy = MineopolyServer.getEconomyManager(source.getServer());
+                                        var manager = manager(source);
                                         var ranking = session.playerIds().stream()
                                                 .sorted(java.util.Comparator.comparingInt((UUID id) ->
-                                                        economy.getBalance(id).orElse(0)).reversed())
+                                                        manager.getBalance(session.id(), id).orElse(0)).reversed())
                                                 .toList();
                                         source.sendSuccess(() -> Component.literal("Game leaderboard")
                                                 .withStyle(ChatFormatting.GOLD), false);
@@ -278,7 +278,7 @@ public final class MineopolyGameCommands {
                                             String name = players.getPlayer(id)
                                                     .map(player -> player.username() + " [" + player.color() + "]")
                                                     .orElse(id.toString());
-                                            int balance = economy.getBalance(id).orElse(0);
+                                            int balance = manager.getBalance(session.id(), id).orElse(0);
                                             source.sendSuccess(() -> Component.literal(rank
                                                     + ". " + name + " — $" + balance), false);
                                         }
@@ -778,7 +778,7 @@ public final class MineopolyGameCommands {
             }
             String playerName = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId);
             broadcastToSession(source, session, Component.literal(playerName + " | " + result.outcome()
-                    + " | " + result.propertyId() + " | balance: " + managerBalance(source, playerId))
+                    + " | " + result.propertyId() + " | balance: " + managerBalance(manager, session.id(), playerId))
                     .withStyle(ChatFormatting.GREEN));
             return 1;
         } catch (Exception exception) {
@@ -873,8 +873,8 @@ public final class MineopolyGameCommands {
         }
     }
 
-    private static int managerBalance(net.minecraft.commands.CommandSourceStack source, UUID playerId) {
-        return MineopolyServer.getEconomyManager(source.getServer()).getBalance(playerId).orElse(0);
+    private static int managerBalance(GameSessionManager manager, UUID sessionId, UUID playerId) {
+        return manager.getBalance(sessionId, playerId).orElse(0);
     }
 
     private static GameSessionManager manager(net.minecraft.commands.CommandSourceStack source) {

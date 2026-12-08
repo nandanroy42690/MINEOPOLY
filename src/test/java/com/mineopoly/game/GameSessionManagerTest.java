@@ -193,6 +193,44 @@ class GameSessionManagerTest {
         assertEquals(2, sessions.getSessions().size());
     }
 
+    @Test
+    void sessionBalancesStartIndependentlyAndPersistWithoutChangingGlobalBalance() {
+        MineopolySavedData saved = new MineopolySavedData();
+        players.getPlayers().forEach(saved::savePlayer);
+        EconomyManager globalEconomy = new EconomyManager(players, saved);
+        assertTrue(globalEconomy.deposit(host, 500).successful());
+        UUID secondHost = UUID.randomUUID();
+        players.registerPlayer(secondHost, "SecondHost");
+        var manager = new GameSessionManager(players, globalEconomy,
+                new OwnershipManager(players), saved);
+        var first = manager.create(host);
+        manager.join(first.id(), guest);
+        var second = manager.create(secondHost);
+
+        assertEquals(MineopolyPlayer.STARTING_BALANCE, manager.getBalance(first.id(), host).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE, manager.getBalance(first.id(), guest).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE, manager.getBalance(second.id(), secondHost).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE + 500, globalEconomy.getBalance(host).orElseThrow());
+
+        var savedFirst = manager.snapshots().stream().filter(value -> value.id().equals(first.id()))
+                .findFirst().orElseThrow();
+        var customBalance = new GameSessionManager.PlayerBalanceSnapshot(host, 1234);
+        var changedBalances = savedFirst.balances().stream()
+                .map(balance -> balance.playerId().equals(host) ? customBalance : balance).toList();
+        var changedFirst = new GameSessionManager.SessionSnapshot(savedFirst.id(), savedFirst.hostId(),
+                savedFirst.status(), savedFirst.playerIds(), savedFirst.spectatorIds(), savedFirst.positions(),
+                savedFirst.turnState(), savedFirst.pendingDebt(), savedFirst.pendingPurchase(),
+                savedFirst.pendingTrade(), savedFirst.auctions(), savedFirst.ownerships(),
+                savedFirst.development(), changedBalances, savedFirst.sessionAssetsPresent());
+        var restored = new GameSessionManager(players, globalEconomy, new OwnershipManager(players), saved);
+        assertEquals(2, restored.restore(List.of(changedFirst,
+                manager.snapshots().stream().filter(value -> value.id().equals(second.id()))
+                        .findFirst().orElseThrow())));
+        assertEquals(1234, restored.getBalance(first.id(), host).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE, restored.getBalance(second.id(), secondHost).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE + 500, globalEconomy.getBalance(host).orElseThrow());
+    }
+
     private UUID lobbyId(GameSessionManager.SessionView view) {
         return view.id();
     }
@@ -259,7 +297,7 @@ class GameSessionManagerTest {
         assertEquals(5, gameplay.getPosition(lobby.id(), host).orElseThrow());
         assertEquals(guest, gameplay.get(lobby.id()).orElseThrow().currentPlayerId());
         assertEquals(MineopolyPlayer.STARTING_BALANCE - result.landing().transaction().amount(),
-                economy.getBalance(host).orElseThrow());
+                gameplay.getBalance(lobby.id(), host).orElseThrow());
     }
 
     @Test
@@ -324,7 +362,7 @@ class GameSessionManagerTest {
         manager.join(otherSession.id(), otherGuest);
         assertTrue(manager.snapshots().stream().filter(snapshot -> snapshot.id().equals(otherSession.id()))
                 .findFirst().orElseThrow().ownerships().isEmpty());
-        assertEquals(MineopolyPlayer.STARTING_BALANCE - price, economy.getBalance(host).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - price, manager.getBalance(lobby.id(), host).orElseThrow());
         assertNull(manager.getPendingPurchase(lobby.id()));
     }
 
@@ -360,7 +398,7 @@ class GameSessionManagerTest {
         assertEquals(guest, result.winnerId());
         assertTrue(manager.snapshots().get(0).ownerships().stream()
                 .anyMatch(asset -> asset.propertyId().equals(propertyId) && asset.ownerId().equals(guest)));
-        assertEquals(MineopolyPlayer.STARTING_BALANCE - 75, economy.getBalance(guest).orElseThrow());
+        assertEquals(MineopolyPlayer.STARTING_BALANCE - 75, manager.getBalance(lobby.id(), guest).orElseThrow());
     }
 
     @Test
@@ -414,7 +452,7 @@ class GameSessionManagerTest {
         assertTrue(restoredManager.snapshots().get(0).ownerships().stream()
                 .anyMatch(asset -> asset.propertyId().equals("plains_1") && asset.ownerId().equals(guest)));
         assertEquals(MineopolyPlayer.STARTING_BALANCE - 100,
-                new EconomyManager(players, restoredData).getBalance(guest).orElseThrow());
+                restoredManager.getBalance(lobby.id(), guest).orElseThrow());
     }
 
     @Test
@@ -433,6 +471,7 @@ class GameSessionManagerTest {
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
         seedSessionOwnership(manager, lobby.id(), ownership);
+        seedSessionBalance(manager, lobby.id(), host, 0);
         manager.start(lobby.id(), host);
 
         var turn = manager.playTurn(lobby.id(), host);
@@ -445,10 +484,11 @@ class GameSessionManagerTest {
         assertEquals(debt, decoded.getGameSessions().get(0).pendingDebt().orElseThrow());
         assertThrows(IllegalStateException.class, () -> manager.playTurn(lobby.id(), guest));
 
-        assertTrue(economy.deposit(host, debt.amount()).successful());
+        seedSessionBalance(manager, lobby.id(), host, debt.amount());
+        manager.resume(lobby.id(), host);
         assertTrue(manager.settleDebt(lobby.id(), host).successful());
         assertTrue(manager.getPendingDebt(lobby.id()).isEmpty());
-        assertEquals(debt.amount(), economy.getBalance(guest).orElseThrow()
+        assertEquals(debt.amount(), manager.getBalance(lobby.id(), guest).orElseThrow()
                 - MineopolyPlayer.STARTING_BALANCE);
     }
 
@@ -468,6 +508,7 @@ class GameSessionManagerTest {
         var lobby = manager.create(host);
         manager.join(lobby.id(), guest);
         seedSessionOwnership(manager, lobby.id(), ownership);
+        seedSessionBalance(manager, lobby.id(), host, 0);
         manager.start(lobby.id(), host);
         manager.playTurn(lobby.id(), host);
 
@@ -505,8 +546,8 @@ class GameSessionManagerTest {
         manager.buyPendingProperty(lobby.id(), host);
         var sentToJail = manager.playTurn(lobby.id(), host);
         assertEquals(TurnManager.JailOutcome.SENT_TO_JAIL, sentToJail.jailOutcome());
-        players.updateBalance(host, 0);
-        saved.savePlayer(players.getPlayer(host).orElseThrow());
+        seedSessionBalance(manager, lobby.id(), host, 0);
+        manager.resume(lobby.id(), host);
 
         manager.playTurn(lobby.id(), guest);
         manager.playTurn(lobby.id(), host);
@@ -527,7 +568,8 @@ class GameSessionManagerTest {
                 .findFirst().orElseThrow().failedAttempts());
         assertThrows(IllegalStateException.class, () -> manager.playTurn(lobby.id(), guest));
 
-        assertTrue(economy.deposit(host, debt.amount()).successful());
+        seedSessionBalance(manager, lobby.id(), host, debt.amount());
+        manager.resume(lobby.id(), host);
         assertTrue(manager.settleDebt(lobby.id(), host).successful());
         var restoredTurns = saved.getGameSessions().get(0).turnState().orElseThrow();
         assertFalse(restoredTurns.jailedPlayers().stream().anyMatch(state -> state.playerId().equals(host)));
@@ -542,7 +584,25 @@ class GameSessionManagerTest {
         var seededSnapshot = new GameSessionManager.SessionSnapshot(snapshot.id(), snapshot.hostId(),
                 snapshot.status(), snapshot.playerIds(), snapshot.spectatorIds(), snapshot.positions(),
                 snapshot.turnState(), snapshot.pendingDebt(), snapshot.pendingPurchase(), snapshot.pendingTrade(),
-                snapshot.auctions(), ownerships, snapshot.development(), snapshot.sessionAssetsPresent());
+                snapshot.auctions(), ownerships, snapshot.development(), snapshot.balances(),
+                snapshot.sessionAssetsPresent());
         manager.restore(List.of(seededSnapshot));
+    }
+
+    private void seedSessionBalance(GameSessionManager manager, UUID sessionId, UUID playerId, int balance) {
+        var snapshots = manager.snapshots().stream().map(snapshot -> {
+            if (!snapshot.id().equals(sessionId)) return snapshot;
+            var balances = snapshot.balances().stream().map(savedBalance ->
+                    savedBalance.playerId().equals(playerId)
+                            ? new GameSessionManager.PlayerBalanceSnapshot(playerId, balance)
+                            : savedBalance).toList();
+            var updated = new GameSessionManager.SessionSnapshot(snapshot.id(), snapshot.hostId(),
+                    snapshot.status(), snapshot.playerIds(), snapshot.spectatorIds(), snapshot.positions(),
+                    snapshot.turnState(), snapshot.pendingDebt(), snapshot.pendingPurchase(), snapshot.pendingTrade(),
+                    snapshot.auctions(), snapshot.ownerships(), snapshot.development(), balances,
+                    snapshot.sessionAssetsPresent());
+            return updated;
+        }).toList();
+        assertEquals(snapshots.size(), manager.restore(snapshots));
     }
 }

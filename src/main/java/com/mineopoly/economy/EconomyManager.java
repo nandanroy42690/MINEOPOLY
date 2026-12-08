@@ -7,6 +7,7 @@ import com.mineopoly.player.MineopolyPlayerManager;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Map;
 
 /**
  * Handles all MINEOPOLY financial transactions.
@@ -17,6 +18,7 @@ public final class EconomyManager {
 
     private final MineopolyPlayerManager playerManager;
     private final MineopolySavedData savedData;
+    private final Map<UUID, Integer> sessionBalances;
 
     public EconomyManager(
             MineopolyPlayerManager playerManager,
@@ -24,12 +26,29 @@ public final class EconomyManager {
     ) {
         this.playerManager = Objects.requireNonNull(playerManager);
         this.savedData = Objects.requireNonNull(savedData);
+        this.sessionBalances = null;
+    }
+
+    /** Creates an economy backed by a mutable session-owned balance map. */
+    public static EconomyManager forSession(MineopolyPlayerManager playerManager,
+                                             Map<UUID, Integer> balances) {
+        return new EconomyManager(playerManager, balances);
+    }
+
+    private EconomyManager(MineopolyPlayerManager playerManager, Map<UUID, Integer> balances) {
+        this.playerManager = Objects.requireNonNull(playerManager);
+        this.savedData = null;
+        this.sessionBalances = Objects.requireNonNull(balances);
     }
 
     /**
      * Returns a player's current balance.
      */
     public synchronized Optional<Integer> getBalance(UUID playerId) {
+        if (sessionBalances != null) {
+            return playerManager.getPlayer(playerId).map(ignored -> sessionBalances.get(playerId))
+                    .filter(Objects::nonNull);
+        }
         return playerManager.getBalance(playerId);
     }
 
@@ -76,11 +95,12 @@ public final class EconomyManager {
         }
 
         MineopolyPlayer player = optionalPlayer.get();
+        int balance = getBalance(playerId).orElse(player.balance());
 
         final int newBalance;
 
         try {
-            newBalance = Math.addExact(player.balance(), amount);
+            newBalance = Math.addExact(balance, amount);
         } catch (ArithmeticException exception) {
             return TransactionResult.failure(
                     TransactionType.DEPOSIT,
@@ -125,8 +145,9 @@ public final class EconomyManager {
         }
 
         MineopolyPlayer player = optionalPlayer.get();
+        int balance = getBalance(playerId).orElse(player.balance());
 
-        if (player.balance() < amount) {
+        if (balance < amount) {
             return TransactionResult.failure(
                     TransactionType.WITHDRAWAL,
                     amount,
@@ -136,7 +157,7 @@ public final class EconomyManager {
 
         updatePlayerBalance(
                 playerId,
-                player.balance() - amount
+                balance - amount
         );
 
         return TransactionResult.success(
@@ -186,8 +207,10 @@ public final class EconomyManager {
 
         MineopolyPlayer sender = senderOptional.get();
         MineopolyPlayer receiver = receiverOptional.get();
+        int senderBalance = getBalance(senderId).orElse(sender.balance());
+        int receiverBalance = getBalance(receiverId).orElse(receiver.balance());
 
-        if (sender.balance() < amount) {
+        if (senderBalance < amount) {
             return TransactionResult.failure(
                     TransactionType.TRANSFER,
                     amount,
@@ -199,7 +222,7 @@ public final class EconomyManager {
 
         try {
             receiverNewBalance = Math.addExact(
-                    receiver.balance(),
+                    receiverBalance,
                     amount
             );
         } catch (ArithmeticException exception) {
@@ -210,7 +233,7 @@ public final class EconomyManager {
             );
         }
 
-        int senderNewBalance = sender.balance() - amount;
+        int senderNewBalance = senderBalance - amount;
 
         updatePlayerBalance(senderId, senderNewBalance);
         updatePlayerBalance(receiverId, receiverNewBalance);
@@ -229,6 +252,10 @@ public final class EconomyManager {
             UUID playerId,
             int newBalance
     ) {
+        if (sessionBalances != null) {
+            sessionBalances.put(playerId, newBalance);
+            return;
+        }
         if (!playerManager.updateBalance(playerId, newBalance)) {
             throw new IllegalStateException(
                     "Unable to update registered player balance."

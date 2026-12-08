@@ -41,13 +41,15 @@ public final class MineopolyEnvironment {
                             savedData.getDevelopmentStates()
                     ));
         }
+        var gameSessions = MineopolyServer.getGameSessionManager(server);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!player.level().dimension().equals(MineopolyDimension.KEY)) continue;
-            var balance = MineopolyServer.getEconomyManager(server)
-                    .getBalance(player.getUUID()).orElse(0);
+            var session = gameSessions.getForPlayer(player.getUUID());
+            var balance = session.flatMap(view -> gameSessions.getBalance(view.id(), player.getUUID()))
+                    .orElseGet(() -> MineopolyServer.getEconomyManager(server)
+                            .getBalance(player.getUUID()).orElse(0));
             StringBuilder status = new StringBuilder("Balance: $").append(balance);
-            MineopolyServer.getGameSessionManager(server).getForPlayer(player.getUUID())
-                    .ifPresent(session -> appendSessionHud(status, session, player.getUUID(), server));
+            session.ifPresent(view -> appendSessionHud(status, view, player.getUUID(), server));
             player.displayClientMessage(Component.literal(status.toString()), true);
         }
     }
