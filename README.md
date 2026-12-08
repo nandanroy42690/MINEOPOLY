@@ -31,7 +31,7 @@ Players can view board command help with `/mineopoly board` or inspect the saved
 
 Players can also use `/mineopoly dimension enter`, `/mineopoly dimension leave`, and `/mineopoly dimension info` for dimension travel and status. Enter and leave use the same safe landing checks as the board travel commands.
 
-The board has themed property floors, special-tile mosaics, tile labels facing inward from all four edges, a tile grid, and a block-built central logo with floor instructions. Detailed district buildings, navigation signs, and dynamic status displays are not implemented yet.
+The board has themed property floors, special-tile mosaics, tile labels facing inward from all four edges, a tile grid, and a block-built central logo with floor instructions. Property signs show the current owner, building level, and mortgage status; loaded signs refresh automatically as game state changes. Detailed district buildings and navigation signs are not implemented yet.
 
 Ordinary players cannot break blocks or use/place blocks in the generated board and its support plateau. Server operators can edit this area. Explosions skip protected board and support blocks, pistons cannot move or destroy protected blocks, fluids cannot flow into or update inside the protected area, and fire cannot ignite or burn protected blocks. These protections apply to the generated board and support plateau in the Mineopoly dimension.
 

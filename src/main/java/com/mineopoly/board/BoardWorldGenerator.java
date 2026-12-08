@@ -11,6 +11,10 @@ import net.minecraft.network.chat.Component;
 import com.mineopoly.property.PropertyBoardMapping;
 import com.mineopoly.property.SpecialPropertyBoardMapping;
 import com.mineopoly.world.MineopolyWorldConfig;
+import com.mineopoly.data.MineopolySavedData;
+import com.mineopoly.ownership.OwnershipManager;
+import com.mineopoly.player.MineopolyPlayerManager;
+import com.mineopoly.property.PropertyDevelopmentManager;
 
 import java.util.List;
 import java.util.Objects;
@@ -336,6 +340,68 @@ public final class BoardWorldGenerator {
             case PROPERTY, TRANSPORT, UTILITY ->
                     throw new IllegalStateException("Purchasable tile has no property mapping");
         };
+    }
+
+    /** Refreshes status on property signs whose chunks are already loaded. */
+    public static void refreshPropertySigns(
+            ServerLevel level,
+            MineopolySavedData.BoardGeneration generation,
+            OwnershipManager ownership,
+            MineopolyPlayerManager players,
+            List<PropertyDevelopmentManager.DevelopmentSnapshot> developmentStates
+    ) {
+        BoardManager board = new BoardManager();
+        PropertyBoardMapping properties = PropertyBoardMapping.create(board);
+        SpecialPropertyBoardMapping specialProperties = SpecialPropertyBoardMapping.create(board);
+        var development = developmentStates.stream().collect(
+                java.util.stream.Collectors.toMap(
+                        PropertyDevelopmentManager.DevelopmentSnapshot::propertyId,
+                        state -> state,
+                        (first, second) -> second
+                ));
+
+        for (BoardTile tile : board.getTiles()) {
+            if (tile.type() != BoardTileType.PROPERTY
+                    && tile.type() != BoardTileType.TRANSPORT
+                    && tile.type() != BoardTileType.UTILITY) {
+                continue;
+            }
+            String propertyId = tile.type() == BoardTileType.PROPERTY
+                    ? properties.getPropertyForTile(tile.index()).id()
+                    : specialProperties.getPropertyForTile(tile.index()).id();
+            BlockPos signPos = signPosition(generation.originX(), generation.originZ(), tile);
+            if (!level.hasChunkAt(signPos)
+                    || !(level.getBlockEntity(signPos) instanceof SignBlockEntity sign)) {
+                continue;
+            }
+
+            var owner = ownership.getOwnership(propertyId);
+            String ownerLine = owner.map(owned -> players.getPlayer(owned.ownerId())
+                    .map(player -> "Owner: " + shortName(player.username()))
+                    .orElse("Owner: Unknown")).orElse("Owner: Bank");
+            var state = development.get(propertyId);
+            String stateLine = owner.isEmpty() ? "For sale"
+                    : state != null && state.mortgageValue() > 0 ? "Mortgaged"
+                    : state != null && state.buildingLevel() == 5 ? "Hotel"
+                    : state != null && state.buildingLevel() > 0
+                            ? "Houses: " + state.buildingLevel() : "No buildings";
+
+            SignText front = sign.getFrontText();
+            boolean changed = !front.getMessage(2, false).getString().equals(ownerLine)
+                    || !front.getMessage(3, false).getString().equals(stateLine);
+            if (changed) {
+                front = front.setMessage(2, Component.literal(ownerLine));
+                front = front.setMessage(3, Component.literal(stateLine));
+                sign.setText(front, true);
+                sign.setChanged();
+                var signState = level.getBlockState(signPos);
+                level.sendBlockUpdated(signPos, signState, signState, 3);
+            }
+        }
+    }
+
+    private static String shortName(String name) {
+        return name.length() <= 11 ? name : name.substring(0, 11);
     }
 
     private static void validateSignPositions(

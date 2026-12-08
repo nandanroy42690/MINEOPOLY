@@ -2,6 +2,7 @@ package com.mineopoly.world;
 
 import com.mineopoly.server.MineopolyServer;
 import com.mineopoly.board.BoardTileLabel;
+import com.mineopoly.board.BoardWorldGenerator;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -26,6 +27,20 @@ public final class MineopolyEnvironment {
 
     private static void updateHud(MinecraftServer server) {
         if (++hudTick % 20 != 0) return;
+        var savedData = MineopolyServer.getSavedData(server);
+        var boardLevel = server.getLevel(MineopolyDimension.KEY);
+        if (boardLevel != null) {
+            savedData.getBoardGeneration()
+                    .filter(com.mineopoly.data.MineopolySavedData.BoardGeneration::complete)
+                    .filter(generation -> generation.dimension().equals(MineopolyDimension.ID.toString()))
+                    .ifPresent(generation -> BoardWorldGenerator.refreshPropertySigns(
+                            boardLevel,
+                            generation,
+                            MineopolyServer.getOwnershipManager(server),
+                            MineopolyServer.getPlayerManager(server),
+                            savedData.getDevelopmentStates()
+                    ));
+        }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!player.level().dimension().equals(MineopolyDimension.KEY)) continue;
             var balance = MineopolyServer.getEconomyManager(server)
