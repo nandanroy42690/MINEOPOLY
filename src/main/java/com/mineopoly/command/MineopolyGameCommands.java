@@ -30,6 +30,34 @@ import java.util.UUID;
 public final class MineopolyGameCommands {
     private MineopolyGameCommands() { }
 
+    private static int generateBoard(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
+            int originX,
+            int originZ
+    ) {
+        var source = context.getSource();
+        try {
+            var result = MineopolyWorldManager.generateBoard(
+                    source.getLevel(),
+                    MineopolyServer.getSavedData(source.getServer()),
+                    originX,
+                    originZ);
+            String message = result.alreadyGenerated()
+                    ? "MINEOPOLY board is already generated here."
+                    : "Generated the 12x12 chunk board at y="
+                            + com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL
+                            + " (" + result.blocksPlaced()
+                            + " floor blocks and "
+                            + com.mineopoly.board.BoardConfig.PERIMETER_SIZE
+                            + " tile signs).";
+            source.sendSuccess(() -> Component.literal(message), true);
+            return 1;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(Commands.literal("mineopoly")
@@ -37,7 +65,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     context.getSource().sendSuccess(
                                             () -> Component.literal(
-                                                    "Board commands: /mineopoly board go | return | status | generate <originX> <originZ> | reset confirm (operator only)"
+                                                    "Board commands: /mineopoly board go | return | status | generate [<originX> <originZ>] | reset confirm (operator only)"
                                             ).withStyle(ChatFormatting.YELLOW),
                                             false
                                     );
@@ -45,31 +73,14 @@ public final class MineopolyGameCommands {
                                 })
                                 .then(Commands.literal("generate").requires(source -> source.getPlayer() != null
                                         && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
+                                        .executes(context -> generateBoard(context,
+                                                MineopolyWorldConfig.CANONICAL_BOARD_ORIGIN_X,
+                                                MineopolyWorldConfig.CANONICAL_BOARD_ORIGIN_Z))
                                         .then(Commands.argument("originX", IntegerArgumentType.integer())
                                                 .then(Commands.argument("originZ", IntegerArgumentType.integer())
-                                                        .executes(context -> {
-                                                            var source = context.getSource();
-                                                            try {
-                                                                var result = MineopolyWorldManager.generateBoard(
-                                                                        source.getLevel(),
-                                                                        MineopolyServer.getSavedData(source.getServer()),
-                                                                        IntegerArgumentType.getInteger(context, "originX"),
-                                                                        IntegerArgumentType.getInteger(context, "originZ"));
-                                                                String message = result.alreadyGenerated()
-                                                                        ? "MINEOPOLY board is already generated here."
-                                                                        : "Generated the 12x12 chunk board at y="
-                                                                                + com.mineopoly.board.BoardConfig.BOARD_Y_LEVEL
-                                                                                + " (" + result.blocksPlaced()
-                                                                                + " floor blocks and "
-                                                                                + com.mineopoly.board.BoardConfig.PERIMETER_SIZE
-                                                                                + " tile signs).";
-                                                                source.sendSuccess(() -> Component.literal(message), true);
-                                                                return 1;
-                                                            } catch (IllegalArgumentException | IllegalStateException exception) {
-                                                                source.sendFailure(Component.literal(exception.getMessage()));
-                                                                return 0;
-                                                            }
-                                                        }))))
+                                                        .executes(context -> generateBoard(context,
+                                                                IntegerArgumentType.getInteger(context, "originX"),
+                                                                IntegerArgumentType.getInteger(context, "originZ"))))))
                                 .then(Commands.literal("status").executes(context -> {
                                     var source = context.getSource();
                                     var state = MineopolyServer.getSavedData(source.getServer()).getBoardGeneration();

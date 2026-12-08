@@ -8,6 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MineopolyWorldConfigTest {
     @Test
+    void canonicalBoardOriginIsChunkAlignedAtDimensionOrigin() {
+        assertEquals(new MineopolyWorldBounds(0, 0, 192, 192),
+                MineopolyWorldConfig.canonicalBoardBounds());
+    }
+
+    @Test
     void boundsCoverExactlyTwelveChunks() {
         var bounds = MineopolyWorldConfig.boundsAt(32, -16);
 

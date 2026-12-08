@@ -8,6 +8,8 @@ import java.util.Objects;
 /** Fixed physical-generation settings for a MINEOPOLY board. */
 public final class MineopolyWorldConfig {
     public static final int GENERATION_VERSION = 9;
+    public static final int CANONICAL_BOARD_ORIGIN_X = 0;
+    public static final int CANONICAL_BOARD_ORIGIN_Z = 0;
     public static final int BOARD_WIDTH_BLOCKS =
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
     public static final int PLATEAU_Y_LEVEL = BoardConfig.BOARD_Y_LEVEL - 1;
@@ -18,6 +20,10 @@ public final class MineopolyWorldConfig {
     public enum DistrictBiome { PLAINS, DESERT, FOREST, SNOW, OCEAN }
 
     private MineopolyWorldConfig() { }
+
+    public static MineopolyWorldBounds canonicalBoardBounds() {
+        return boundsAt(CANONICAL_BOARD_ORIGIN_X, CANONICAL_BOARD_ORIGIN_Z);
+    }
 
     public static MineopolyWorldBounds boundsAt(int originX, int originZ) {
         if (Math.floorMod(originX, BoardConfig.CHUNK_SIZE_BLOCKS) != 0
