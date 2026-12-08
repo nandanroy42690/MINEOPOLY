@@ -14,6 +14,9 @@ public final class MineopolyWorldConfig {
             BoardConfig.BOARD_SIZE_CHUNKS * BoardConfig.CHUNK_SIZE_BLOCKS;
     public static final int PLATEAU_Y_LEVEL = BoardConfig.BOARD_Y_LEVEL - 1;
     public static final int LANDSCAPE_MARGIN_BLOCKS = 64;
+    private static final int SPAWN_OFFSET_BLOCKS = BoardConfig.CHUNK_SIZE_BLOCKS + 12;
+    private static final int ARRIVAL_PAD_HALF_SIZE = 8;
+    private static final int GO_WALKWAY_LENGTH = 12;
 
     public record BoardSpawn(int x, int y, int z) { }
     public record LandscapeBounds(int minX, int minZ, int maxXExclusive, int maxZExclusive) { }
@@ -48,10 +51,28 @@ public final class MineopolyWorldConfig {
     public static BoardSpawn spawnAt(int originX, int originZ) {
         boundsAt(originX, originZ);
         return new BoardSpawn(
-                originX + BoardConfig.CHUNK_SIZE_BLOCKS + 12,
+                originX + SPAWN_OFFSET_BLOCKS,
                 BoardConfig.BOARD_Y_LEVEL + 1,
-                originZ + BoardConfig.CHUNK_SIZE_BLOCKS + 12
+                originZ + SPAWN_OFFSET_BLOCKS
         );
+    }
+
+    /** Whether board-relative coordinates lie inside the safe arrival pad. */
+    public static boolean isArrivalPadAt(int boardRelativeX, int boardRelativeZ) {
+        return boardRelativeX >= SPAWN_OFFSET_BLOCKS - ARRIVAL_PAD_HALF_SIZE
+                && boardRelativeX < SPAWN_OFFSET_BLOCKS + ARRIVAL_PAD_HALF_SIZE
+                && boardRelativeZ >= SPAWN_OFFSET_BLOCKS - ARRIVAL_PAD_HALF_SIZE
+                && boardRelativeZ < SPAWN_OFFSET_BLOCKS + ARRIVAL_PAD_HALF_SIZE;
+    }
+
+    /** Whether board-relative coordinates lie on the diagonal walkway from GO to the arrival pad. */
+    public static boolean isGoWalkwayAt(int boardRelativeX, int boardRelativeZ) {
+        return boardRelativeX >= SPAWN_OFFSET_BLOCKS - GO_WALKWAY_LENGTH
+                && boardRelativeX <= SPAWN_OFFSET_BLOCKS
+                && boardRelativeZ >= SPAWN_OFFSET_BLOCKS - GO_WALKWAY_LENGTH
+                && boardRelativeZ <= SPAWN_OFFSET_BLOCKS
+                && Math.abs(boardRelativeX - boardRelativeZ) <= 1
+                && !isArrivalPadAt(boardRelativeX, boardRelativeZ);
     }
 
     /** Stable outer bounds for future deterministic terrain generation. */

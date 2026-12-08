@@ -3,6 +3,7 @@ package com.mineopoly.world;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +47,19 @@ class MineopolyWorldConfigTest {
                 ),
                 MineopolyWorldConfig.spawnAt(160, 112)
         );
+    }
+
+    @Test
+    void arrivalPadAndGoWalkwayAreCenteredOnConfiguredSpawn() {
+        assertTrue(MineopolyWorldConfig.isArrivalPadAt(20, 20));
+        assertTrue(MineopolyWorldConfig.isArrivalPadAt(35, 35));
+        assertFalse(MineopolyWorldConfig.isArrivalPadAt(19, 28));
+        assertFalse(MineopolyWorldConfig.isArrivalPadAt(36, 28));
+
+        assertTrue(MineopolyWorldConfig.isGoWalkwayAt(16, 16));
+        assertTrue(MineopolyWorldConfig.isGoWalkwayAt(19, 20));
+        assertFalse(MineopolyWorldConfig.isGoWalkwayAt(28, 28));
+        assertFalse(MineopolyWorldConfig.isGoWalkwayAt(16, 20));
     }
 
     @Test
@@ -100,7 +114,7 @@ class MineopolyWorldConfigTest {
     void districtBiomeSelectionIsStableAndRejectsOutsideCoordinates() {
         assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
                 MineopolyWorldConfig.districtBiomeAt(-32, -32, 0, 0));
-        assertEquals(MineopolyWorldConfig.districtBiomeAt(240, 240, 0, 0),
+        assertEquals(MineopolyWorldConfig.DistrictBiome.DESERT,
                 MineopolyWorldConfig.districtBiomeAt(240, 240, 0, 0));
         assertThrows(IllegalArgumentException.class,
                 () -> MineopolyWorldConfig.districtBiomeAt(-65, 0, 0, 0));

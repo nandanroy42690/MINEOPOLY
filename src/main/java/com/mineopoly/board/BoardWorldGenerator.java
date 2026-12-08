@@ -538,8 +538,7 @@ public final class BoardWorldGenerator {
     private static boolean isArrivalFloor(BoardPosition position, int localX, int localZ) {
         int relativeX = position.x() * BLOCKS_PER_TILE + localX;
         int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
-        return relativeX >= 20 && relativeX <= 35
-                && relativeZ >= 20 && relativeZ <= 35;
+        return MineopolyWorldConfig.isArrivalPadAt(relativeX, relativeZ);
     }
 
     private static Block arrivalFloorBlock(BoardPosition position, int localX, int localZ) {
@@ -555,10 +554,7 @@ public final class BoardWorldGenerator {
     private static boolean isGoWalkway(BoardPosition position, int localX, int localZ) {
         int relativeX = position.x() * BLOCKS_PER_TILE + localX;
         int relativeZ = position.z() * BLOCKS_PER_TILE + localZ;
-        return relativeX >= 16 && relativeX <= 28
-                && relativeZ >= 16 && relativeZ <= 28
-                && Math.abs(relativeX - relativeZ) <= 1
-                && !isArrivalFloor(position, localX, localZ);
+        return MineopolyWorldConfig.isGoWalkwayAt(relativeX, relativeZ);
     }
 
     private static Block legacyFloorBlock(BoardPosition position, BoardManager board) {
