@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
@@ -151,17 +152,15 @@ public final class BoardWorldGenerator {
                                 startZ + localZ
                         );
                         var current = level.getBlockState(blockPos);
-                        boolean previousBoardBlock = previousGenerationVersion > 0
-                                && current.is(legacyFloorBlock(
-                                        position,
-                                        board,
-                                        previousGenerationVersion,
-                                        localX,
-                                        localZ
-                                ));
-
-                        if (!current.isAir() && !current.is(expected)
-                                && !previousBoardBlock) {
+                        Block legacy = legacyFloorBlock(
+                                position,
+                                board,
+                                previousGenerationVersion,
+                                localX,
+                                localZ
+                        );
+                        if (!isAllowedFloorState(current, expected, legacy,
+                                previousGenerationVersion > 0)) {
                             throw new IllegalStateException(
                                     "Board generation would overwrite "
                                             + current.getBlock() + " at " + blockPos
@@ -176,6 +175,16 @@ public final class BoardWorldGenerator {
                 level, board, originX, originZ,
                 previousGenerationVersion, recoveringIncompleteGeneration
         );
+    }
+
+    static boolean isAllowedFloorState(
+            BlockState current,
+            Block expected,
+            Block legacy,
+            boolean allowLegacy
+    ) {
+        return current.isAir() || current.is(expected)
+                || (allowLegacy && current.is(legacy));
     }
 
     /** Places the board after validateArea has confirmed the footprint is safe. */

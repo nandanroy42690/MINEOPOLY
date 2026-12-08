@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -74,6 +75,25 @@ class BoardWorldGeneratorTest {
                         new BoardPosition(2, 5), board, 3, 10, 9));
         assertEquals(Blocks.IRON_BLOCK,
                 BoardWorldGenerator.legacyFloorBlock(jail, board, 4, 7, 7));
+    }
+
+    @Test
+    void generationPreflightAllowsOnlyAirExpectedBlocksAndEnabledLegacyBlocks() {
+        var expected = Blocks.GOLD_BLOCK;
+        var legacy = Blocks.POLISHED_ANDESITE;
+
+        assertTrue(BoardWorldGenerator.isAllowedFloorState(
+                Blocks.AIR.defaultBlockState(), expected, legacy, false));
+        assertTrue(BoardWorldGenerator.isAllowedFloorState(
+                Blocks.CAVE_AIR.defaultBlockState(), expected, legacy, false));
+        assertTrue(BoardWorldGenerator.isAllowedFloorState(
+                expected.defaultBlockState(), expected, legacy, false));
+        assertTrue(BoardWorldGenerator.isAllowedFloorState(
+                legacy.defaultBlockState(), expected, legacy, true));
+        assertFalse(BoardWorldGenerator.isAllowedFloorState(
+                legacy.defaultBlockState(), expected, legacy, false));
+        assertFalse(BoardWorldGenerator.isAllowedFloorState(
+                Blocks.DIRT.defaultBlockState(), expected, legacy, true));
     }
 
     @Test
