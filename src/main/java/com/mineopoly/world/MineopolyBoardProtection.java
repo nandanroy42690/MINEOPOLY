@@ -75,10 +75,14 @@ public final class MineopolyBoardProtection {
             return positions;
         }
 
-        var board = generation.get();
+        return removeProtectedPositions(generation.get(), positions);
+    }
+
+    static List<BlockPos> removeProtectedPositions(MineopolySavedData.BoardGeneration generation,
+                                                    List<BlockPos> positions) {
         List<BlockPos> unprotected = new ArrayList<>(positions.size());
         for (BlockPos pos : positions) {
-            if (!containsProtectedBoardBlock(board, pos)) {
+            if (!containsProtectedBoardBlock(generation, pos)) {
                 unprotected.add(pos);
             }
         }
