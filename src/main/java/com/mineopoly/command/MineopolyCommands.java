@@ -2,8 +2,6 @@ package com.mineopoly.command;
 
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.game.GameManager;
-import com.mineopoly.ownership.OwnershipManager;
-import com.mineopoly.ownership.PropertyOwnership;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.player.PlayerColor;
@@ -22,8 +20,6 @@ import net.minecraft.commands.Commands;
 import java.util.Comparator;
 
 public final class MineopolyCommands {
-
-    private static final String TEST_PROPERTY_ID = "plains_1";
 
     private MineopolyCommands() {
     }
@@ -243,256 +239,6 @@ public final class MineopolyCommands {
                             })
                         )
 
-                        // Temporary ownership test command.
-                        .then(Commands.literal("testownership")
-                            .requires(source ->
-                                source.getPlayer() != null &&
-                                source.getServer().getPlayerList()
-                                    .isOp(source.getPlayer().nameAndId()))
-                            .executes(context -> {
-
-                                var source = context.getSource();
-                                var minecraftPlayer =
-                                    source.getPlayerOrException();
-
-                                OwnershipManager manager =
-                                    MineopolyServer.getOwnershipManager(
-                                        source.getServer()
-                                    );
-
-                                var playerId = minecraftPlayer.getUUID();
-
-                                if (manager.isOwned(TEST_PROPERTY_ID)) {
-
-                                    var existing = manager.getOwnership(
-                                        TEST_PROPERTY_ID
-                                    ).orElseThrow();
-
-                                    if (existing.ownerId().equals(playerId)) {
-                                        source.sendFailure(
-                                            Component.literal(
-                                                "You already own Oakwood Homes!"
-                                            )
-                                        );
-                                    } else {
-                                        source.sendFailure(
-                                            Component.literal(
-                                                "Oakwood Homes is already owned by another player!"
-                                            )
-                                        );
-                                    }
-
-                                    return 0;
-                                }
-
-                                PropertyOwnership ownership =
-                                    manager.purchaseProperty(
-                                        TEST_PROPERTY_ID,
-                                        playerId
-                                    );
-
-                                source.sendSuccess(
-                                    () -> Component.literal(
-                                        "Successfully purchased Oakwood Homes!"
-                                    ).withStyle(ChatFormatting.GREEN),
-                                    false
-                                );
-
-                                source.sendSuccess(
-                                    () -> Component.literal(
-                                        "Owner UUID: " + ownership.ownerId()
-                                    ).withStyle(ChatFormatting.GRAY),
-                                    false
-                                );
-
-                                return 1;
-                            })
-                        )
-
-                        // Check the currently saved ownership.
-                        .then(Commands.literal("checkownership")
-                            .requires(source ->
-                                source.getPlayer() != null &&
-                                source.getServer().getPlayerList()
-                                    .isOp(source.getPlayer().nameAndId()))
-                            .executes(context -> {
-
-                                var source = context.getSource();
-
-                                OwnershipManager manager =
-                                    MineopolyServer.getOwnershipManager(
-                                        source.getServer()
-                                    );
-
-                                var ownership = manager.getOwnership(
-                                    TEST_PROPERTY_ID
-                                );
-
-                                if (ownership.isEmpty()) {
-                                    source.sendFailure(
-                                        Component.literal(
-                                            "Oakwood Homes is currently unowned."
-                                        )
-                                    );
-                                    return 0;
-                                }
-
-                                var savedOwnership = ownership.get();
-
-                                source.sendSuccess(
-                                    () -> Component.literal(
-                                        "Property: Oakwood Homes"
-                                    ).withStyle(ChatFormatting.GOLD),
-                                    false
-                                );
-
-                                source.sendSuccess(
-                                    () -> Component.literal(
-                                        "Owner UUID: " +
-                                        savedOwnership.ownerId()
-                                    ).withStyle(ChatFormatting.GREEN),
-                                    false
-                                );
-
-                                return 1;
-                            })
-                        )
-
-                        .then(Commands.literal("releaseownership")
-                            .requires(source ->
-                                source.getPlayer() != null &&
-                                source.getServer().getPlayerList()
-                                    .isOp(source.getPlayer().nameAndId())
-                            )
-                            .executes(context -> {
-
-                                var source = context.getSource();
-                                var minecraftPlayer = source.getPlayerOrException();
-
-                                var manager = MineopolyServer.getOwnershipManager(
-                                    source.getServer()
-                                );
-
-                                var playerId = minecraftPlayer.getUUID();
-
-                                if (!manager.isOwned(TEST_PROPERTY_ID)) {
-                                    source.sendFailure(
-                                        Component.literal(
-                                            "Oakwood Homes is already unowned."
-                                        )
-                                    );
-                                    return 0;
-                                }
-
-                                if (!manager.isOwnedBy(TEST_PROPERTY_ID, playerId)) {
-                                    source.sendFailure(
-                                        Component.literal(
-                                            "You do not own Oakwood Homes."
-                                        )
-                                    );
-                                    return 0;
-                                }
-
-                                manager.releaseProperty(TEST_PROPERTY_ID, playerId);
-
-                                source.sendSuccess(
-                                    () -> Component.literal(
-                                        "Oakwood Homes has been released successfully!"
-                                    ).withStyle(ChatFormatting.GREEN),
-                                    false
-                                );
-
-                                return 1;
-                            })
-                        )
-
-                        .then(Commands.literal("transferownership")
-                            .requires(source ->
-                                source.getPlayer() != null &&
-                                source.getServer().getPlayerList()
-                                    .isOp(source.getPlayer().nameAndId())
-                            )
-                            .then(Commands.argument("player", EntityArgument.player())
-                                .executes(context -> {
-
-                                    var source = context.getSource();
-                                    var currentPlayer = source.getPlayerOrException();
-                                    var targetPlayer = EntityArgument.getPlayer(
-                                        context, "player"
-                                    );
-
-                                    var ownershipManager =
-                                        MineopolyServer.getOwnershipManager(
-                                            source.getServer()
-                                        );
-
-                                    MineopolyPlayerManager playerManager =
-                                        MineopolyServer.getPlayerManager(
-                                            source.getServer()
-                                        );
-
-                                    var currentId = currentPlayer.getUUID();
-                                    var targetId = targetPlayer.getUUID();
-
-                                    // Prevent transferring to yourself.
-                                    if (currentId.equals(targetId)) {
-                                        source.sendFailure(
-                                            Component.literal(
-                                                "You cannot transfer property to yourself."
-                                            )
-                                        );
-                                        return 0;
-                                    }
-
-                                    // Verify the target is registered.
-                                    if (!playerManager.isRegistered(targetId)) {
-                                        source.sendFailure(
-                                            Component.literal(
-                                                "Target player is not registered in MINEOPOLY."
-                                            )
-                                        );
-                                        return 0;
-                                    }
-
-                                    // Verify the current player owns the property.
-                                    if (!ownershipManager.isOwnedBy(
-                                            TEST_PROPERTY_ID, currentId)) {
-
-                                        source.sendFailure(
-                                            Component.literal(
-                                                "You do not own Oakwood Homes."
-                                            )
-                                        );
-                                        return 0;
-                                    }
-
-                                    PropertyOwnership ownership =
-                                        ownershipManager.transferProperty(
-                                            TEST_PROPERTY_ID,
-                                            currentId,
-                                            targetId
-                                        );
-
-                                    source.sendSuccess(
-                                        () -> Component.literal(
-                                            "Successfully transferred Oakwood Homes to "
-                                            + targetPlayer.getName().getString() + "!"
-                                        ).withStyle(ChatFormatting.GREEN),
-                                        false
-                                    );
-
-                                    source.sendSuccess(
-                                        () -> Component.literal(
-                                            "New owner UUID: " + ownership.ownerId()
-                                        ).withStyle(ChatFormatting.GRAY),
-                                        false
-                                    );
-
-                                    return 1;
-                                })
-                            )
-                        )
-
                         .then(Commands.literal("buy")
                             .then(Commands.argument(
                                     "property_id",
@@ -514,7 +260,7 @@ public final class MineopolyCommands {
                                             source.getServer()
                                         );
 
-                                    OwnershipManager ownershipManager =
+                                    var ownershipManager =
                                         MineopolyServer.getOwnershipManager(
                                             source.getServer()
                                         );
@@ -632,32 +378,6 @@ public final class MineopolyCommands {
         source.sendSuccess(
             () -> Component.literal("/mineopoly status - Show game status")
                 .withStyle(ChatFormatting.YELLOW),
-            false
-        );
-
-        source.sendSuccess(
-            () -> Component.literal("/mineopoly testownership - Test property purchase")
-                .withStyle(ChatFormatting.YELLOW),
-            false
-        );
-
-        source.sendSuccess(
-            () -> Component.literal("/mineopoly checkownership - Check property owner")
-                .withStyle(ChatFormatting.YELLOW),
-            false
-        );
-
-        source.sendSuccess(
-            () -> Component.literal(
-                "/mineopoly releaseownership - Release your property"
-            ).withStyle(ChatFormatting.YELLOW),
-            false
-        );
-        
-        source.sendSuccess(
-            () -> Component.literal(
-                "/mineopoly transferownership <player> - Transfer Oakwood Homes"
-            ).withStyle(ChatFormatting.YELLOW),
             false
         );
 
