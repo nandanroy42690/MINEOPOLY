@@ -7,8 +7,6 @@ import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /** Builds the deterministic surface districts and roads outside the board footprint. */
 public final class MineopolyLandscapeGenerator {
@@ -19,7 +17,6 @@ public final class MineopolyLandscapeGenerator {
     private static final int LAGOON_RADIUS_Z = 7;
 
     record LandmarkBlock(BlockPos position, Block block) { }
-    private static final int TREE_CLEARANCE = 5;
     private record Layout(int originX, int originZ, MineopolyWorldBounds board,
                           MineopolyWorldConfig.LandscapeBounds landscape,
                           int centerX, int centerZ) { }
@@ -37,57 +34,43 @@ public final class MineopolyLandscapeGenerator {
         List<LandmarkBlock> trees = treeBlocks(layout);
         List<LandmarkBlock> shore = shoreBlocks(layout);
         List<LandmarkBlock> features = new ArrayList<>(landmarks);
+        features.addAll(roadBlocks(layout));
+        features.addAll(lagoonBlocks(layout));
         features.addAll(plants);
         features.addAll(trees);
         features.addAll(shore);
-        Map<BlockPos, Block> featureByPosition = features.stream().collect(
-                Collectors.toMap(LandmarkBlock::position, LandmarkBlock::block));
-        for (int z = landscape.minZ(); z < landscape.maxZExclusive(); z++) {
-            for (int x = landscape.minX(); x < landscape.maxXExclusive(); x++) {
-                if (board.contains(x, z)) continue;
-                BlockPos surface = new BlockPos(x, y, z);
-                var current = level.getBlockState(surface);
-                Block expected = surfaceBlockAt(x, z, layout);
-                if (!current.is(Blocks.GRASS_BLOCK) && !current.is(expected)) {
-                    throw new IllegalStateException("Landscape generation would overwrite "
-                            + current.getBlock() + " at " + surface);
-                }
-                for (int headY = y + 1; headY <= y + TREE_CLEARANCE; headY++) {
-                    BlockPos headroom = new BlockPos(x, headY, z);
-                    Block landmark = featureByPosition.get(headroom);
-                    if (!level.getBlockState(headroom).isAir()
-                            && (landmark == null || !level.getBlockState(headroom).is(landmark))) {
-                        throw new IllegalStateException("Landscape generation requires clear headroom at "
-                                + headroom);
-                    }
-                }
-            }
-        }
+        // Surface terrain and district ground are created by the chunk generator. Only
+        // preflight blocks this command will actually place; don't synchronously scan
+        // the complete 320x320 landscape surface.
         for (LandmarkBlock landmark : features) {
             var current = level.getBlockState(landmark.position());
-            if (!current.isAir() && !current.is(landmark.block())) {
+            if (!current.isAir() && !current.is(landmark.block())
+                    && !(landmark.position().getY() == y && isTerrainSurface(current.getBlock()))) {
                 throw new IllegalStateException("Landscape gateway would overwrite "
                         + current.getBlock() + " at " + landmark.position());
             }
         }
     }
 
-    /** Places district ground, roads, gateway arches, and vegetation; leaves the board untouched. */
+    private static boolean isTerrainSurface(Block block) {
+        return block == Blocks.GRASS_BLOCK || block == Blocks.SAND || block == Blocks.SNOW_BLOCK
+                || block == Blocks.STONE || block == Blocks.DIRT;
+    }
+
+    /** Places roads, lagoon, gateway arches, and vegetation; chunk generation owns terrain. */
     public static int generateValidated(ServerLevel level, int originX, int originZ) {
         Layout layout = layoutAt(originX, originZ);
-        var landscape = layout.landscape();
-        var board = layout.board();
-        int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
         int changed = 0;
-        for (int z = landscape.minZ(); z < landscape.maxZExclusive(); z++) {
-            for (int x = landscape.minX(); x < landscape.maxXExclusive(); x++) {
-                if (board.contains(x, z)) continue;
-                Block block = surfaceBlockAt(x, z, layout);
-                BlockPos pos = new BlockPos(x, y, z);
-                if (!level.getBlockState(pos).is(block)) {
-                    level.setBlock(pos, block.defaultBlockState(), 3);
-                    changed++;
-                }
+        for (LandmarkBlock road : roadBlocks(layout)) {
+            if (!level.getBlockState(road.position()).is(road.block())) {
+                level.setBlock(road.position(), road.block().defaultBlockState(), 3);
+                changed++;
+            }
+        }
+        for (LandmarkBlock water : lagoonBlocks(layout)) {
+            if (!level.getBlockState(water.position()).is(Blocks.WATER)) {
+                level.setBlock(water.position(), Blocks.WATER.defaultBlockState(), 3);
+                changed++;
             }
         }
         for (LandmarkBlock landmark : landmarkBlocks(layout)) {
@@ -117,17 +100,52 @@ public final class MineopolyLandscapeGenerator {
         return changed;
     }
 
+    private static List<LandmarkBlock> roadBlocks(Layout layout) {
+        var bounds = layout.landscape();
+        int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
+        List<LandmarkBlock> roads = new ArrayList<>();
+        for (int offset = -1; offset <= 1; offset++) {
+            for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
+                int x = layout.centerX() + offset;
+                if (isRoadAt(x, z, layout)) roads.add(new LandmarkBlock(new BlockPos(x, y, z),
+                        Math.abs(offset) == 1 ? Blocks.STONE_BRICKS : Blocks.GRAVEL));
+            }
+            for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
+                int z = layout.centerZ() + offset;
+                if (isRoadAt(x, z, layout)) roads.add(new LandmarkBlock(new BlockPos(x, y, z),
+                        Math.abs(offset) == 1 ? Blocks.STONE_BRICKS : Blocks.GRAVEL));
+            }
+        }
+        return List.copyOf(roads);
+    }
+
+    private static List<LandmarkBlock> lagoonBlocks(Layout layout) {
+        List<LandmarkBlock> water = new ArrayList<>();
+        int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
+        int centerX = layout.originX() + LAGOON_CENTER_X;
+        int centerZ = layout.originZ() + LAGOON_CENTER_Z;
+        for (int z = centerZ - LAGOON_RADIUS_Z; z <= centerZ + LAGOON_RADIUS_Z; z++) {
+            for (int x = centerX - LAGOON_RADIUS_X; x <= centerX + LAGOON_RADIUS_X; x++) {
+                if (isOceanWaterAt(x, z, layout)) {
+                    water.add(new LandmarkBlock(new BlockPos(x, y, z), Blocks.WATER));
+                }
+            }
+        }
+        return List.copyOf(water);
+    }
+
     /** Raised sand bank blocks contain the lagoon water and keep the rim dry. */
     static List<LandmarkBlock> shoreBlocks(int originX, int originZ) {
         return shoreBlocks(layoutAt(originX, originZ));
     }
 
     private static List<LandmarkBlock> shoreBlocks(Layout layout) {
-        var bounds = layout.landscape();
         int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1;
         List<LandmarkBlock> shore = new ArrayList<>();
-        for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
-            for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
+        int centerX = layout.originX() + LAGOON_CENTER_X;
+        int centerZ = layout.originZ() + LAGOON_CENTER_Z;
+        for (int z = centerZ - LAGOON_RADIUS_Z - 1; z <= centerZ + LAGOON_RADIUS_Z + 1; z++) {
+            for (int x = centerX - LAGOON_RADIUS_X - 1; x <= centerX + LAGOON_RADIUS_X + 1; x++) {
                 if (isOceanShoreAt(x, z, layout)) {
                     shore.add(new LandmarkBlock(new BlockPos(x, y, z), Blocks.SAND));
                 }

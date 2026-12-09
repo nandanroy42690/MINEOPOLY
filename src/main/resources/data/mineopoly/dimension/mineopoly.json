@@ -1,17 +1,16 @@
 {
   "type": "minecraft:overworld",
   "generator": {
-    "type": "minecraft:flat",
-    "settings": {
-      "biome": "minecraft:plains",
-      "features": false,
-      "lakes": false,
-      "layers": [
-        { "block": "minecraft:bedrock", "height": 1 },
-        { "block": "minecraft:dirt", "height": 141 },
-        { "block": "minecraft:grass_block", "height": 1 }
-      ],
-      "structure_overrides": []
+    "type": "mineopoly:district_terrain",
+    "biome_source": {
+      "type": "mineopoly:districts",
+      "biomes": [
+        "minecraft:plains",
+        "minecraft:desert",
+        "minecraft:forest",
+        "minecraft:snowy_plains",
+        "minecraft:ocean"
+      ]
     }
   }
 }
