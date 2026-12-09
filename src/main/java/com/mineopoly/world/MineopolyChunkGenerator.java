@@ -46,6 +46,12 @@ public final class MineopolyChunkGenerator extends ChunkGenerator {
     @Override public int getSeaLevel() { return WATER_LEVEL; }
     @Override public void applyCarvers(WorldGenRegion region, long seed, RandomState randomState,
             BiomeManager biomeManager, StructureManager structureManager, ChunkAccess chunk) { }
+    /** This dimension uses a hand-authored landscape; vanilla structure sets must not place structures here. */
+    @Override public void createStructures(net.minecraft.core.RegistryAccess registries,
+            net.minecraft.world.level.chunk.ChunkGeneratorStructureState structureState,
+            StructureManager structureManager, ChunkAccess chunk,
+            net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager templateManager,
+            net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) { }
     @Override public void buildSurface(WorldGenRegion region, StructureManager structureManager,
             RandomState randomState, ChunkAccess chunk) { }
     @Override public void spawnOriginalMobs(WorldGenRegion region) { }

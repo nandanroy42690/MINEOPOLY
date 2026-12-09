@@ -3,6 +3,8 @@ package com.mineopoly.world;
 import org.junit.jupiter.api.Test;
 import net.minecraft.world.level.block.Blocks;
 
+import java.lang.reflect.Method;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,5 +57,18 @@ class MineopolyChunkGeneratorTest {
         assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(256, 0));
         assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(0, -65));
         assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(0, 256));
+    }
+
+    @Test
+    void generatorOverridesVanillaStructurePlacement() throws Exception {
+        Method method = MineopolyChunkGenerator.class.getDeclaredMethod("createStructures",
+                net.minecraft.core.RegistryAccess.class,
+                net.minecraft.world.level.chunk.ChunkGeneratorStructureState.class,
+                net.minecraft.world.level.StructureManager.class,
+                net.minecraft.world.level.chunk.ChunkAccess.class,
+                net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.class,
+                net.minecraft.resources.ResourceKey.class);
+        assertEquals(MineopolyChunkGenerator.class, method.getDeclaringClass());
+        assertEquals(void.class, method.getReturnType());
     }
 }
