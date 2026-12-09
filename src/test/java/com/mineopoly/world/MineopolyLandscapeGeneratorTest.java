@@ -90,6 +90,26 @@ class MineopolyLandscapeGeneratorTest {
         }
     }
 
+    @Test
+    void oceanLagoonIsDeterministicInsideOceanDistrictAndClearOfRoads() {
+        var bounds = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
+        var board = MineopolyWorldConfig.boundsAt(0, 0);
+        int waterBlocks = 0;
+        for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
+            for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
+                if (MineopolyLandscapeGenerator.surfaceBlockAt(x, z, 0, 0) != Blocks.WATER) continue;
+                waterBlocks++;
+                assertFalse(board.contains(x, z));
+                assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(x, z, 0, 0));
+                assertEquals(MineopolyWorldConfig.DistrictBiome.OCEAN,
+                        MineopolyWorldConfig.districtBiomeAt(x, z, 0, 0));
+            }
+        }
+        assertTrue(waterBlocks > 100);
+        assertEquals(Blocks.WATER, MineopolyLandscapeGenerator.surfaceBlockAt(224, 48, 0, 0));
+        assertTrue(MineopolyLandscapeGenerator.surfaceBlockAt(224, 96, 0, 0) != Blocks.WATER);
+    }
+
     private static void assertGateway(
             java.util.List<MineopolyLandscapeGenerator.LandmarkBlock> landmarks,
             BlockPos expectedPosition,

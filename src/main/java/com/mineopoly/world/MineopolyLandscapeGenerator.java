@@ -13,6 +13,10 @@ import java.util.stream.Collectors;
 /** Builds the deterministic surface districts and roads outside the board footprint. */
 public final class MineopolyLandscapeGenerator {
     private static final int ROAD_EDGE_WIDTH = 3;
+    private static final int LAGOON_CENTER_X = 224;
+    private static final int LAGOON_CENTER_Z = 48;
+    private static final int LAGOON_RADIUS_X = 10;
+    private static final int LAGOON_RADIUS_Z = 7;
 
     record LandmarkBlock(BlockPos position, Block block) { }
     private static final int TREE_CLEARANCE = 5;
@@ -118,6 +122,7 @@ public final class MineopolyLandscapeGenerator {
         for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
             for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
                 if (board.contains(x, z) || isRoadAt(x, z, layout) || isTreeColumn(x, z, layout)
+                        || isOceanWaterAt(x, z, layout)
                         || variation(x, z, 23)) continue;
                 Block plant = switch (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
                         x, z, layout.originX(), layout.originZ())) {
@@ -253,6 +258,7 @@ public final class MineopolyLandscapeGenerator {
                     || (Math.abs(z - layout.centerZ()) == ROAD_EDGE_WIDTH / 2);
             return edge ? Blocks.STONE_BRICKS : Blocks.GRAVEL;
         }
+        if (isOceanWaterAt(x, z, layout)) return Blocks.WATER;
         return switch (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
                 x, z, layout.originX(), layout.originZ())) {
             case PLAINS -> variation(x, z, 11) ? Blocks.COARSE_DIRT : Blocks.GRASS_BLOCK;
@@ -261,6 +267,21 @@ public final class MineopolyLandscapeGenerator {
             case SNOW -> variation(x, z, 13) ? Blocks.PACKED_ICE : Blocks.SNOW_BLOCK;
             case OCEAN -> variation(x, z, 9) ? Blocks.DARK_PRISMARINE : Blocks.PRISMARINE_BRICKS;
         };
+    }
+
+    /** A one-block-deep, coordinate-stable lagoon inside the oceanfront district. */
+    private static boolean isOceanWaterAt(int x, int z, Layout layout) {
+        if (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
+                x, z, layout.originX(), layout.originZ()) != MineopolyWorldConfig.DistrictBiome.OCEAN) {
+            return false;
+        }
+        int centerX = layout.originX() + LAGOON_CENTER_X;
+        int centerZ = layout.originZ() + LAGOON_CENTER_Z;
+        int dx = x - centerX;
+        int dz = z - centerZ;
+        return dx * dx * LAGOON_RADIUS_Z * LAGOON_RADIUS_Z
+                + dz * dz * LAGOON_RADIUS_X * LAGOON_RADIUS_X
+                <= LAGOON_RADIUS_X * LAGOON_RADIUS_X * LAGOON_RADIUS_Z * LAGOON_RADIUS_Z;
     }
 
     private static Layout layoutAt(int originX, int originZ) {
