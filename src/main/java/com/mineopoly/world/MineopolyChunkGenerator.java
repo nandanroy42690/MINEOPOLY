@@ -112,8 +112,13 @@ public final class MineopolyChunkGenerator extends ChunkGenerator {
         return FLAT_SURFACE + (int) Math.round((raw - FLAT_SURFACE) * blend);
     }
 
-    private static BlockState surfaceBlock(int x, int z) {
-        var district = MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, 0, 0);
+    static BlockState surfaceBlock(int x, int z) {
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
+        boolean insideLandscape = x >= landscape.minX() && x < landscape.maxXExclusive()
+                && z >= landscape.minZ() && z < landscape.maxZExclusive();
+        var district = insideLandscape
+                ? MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, 0, 0)
+                : MineopolyWorldConfig.DistrictBiome.PLAINS;
         return switch (district) {
             case DESERT, OCEAN -> Blocks.SAND.defaultBlockState();
             case SNOW -> Blocks.SNOW_BLOCK.defaultBlockState();

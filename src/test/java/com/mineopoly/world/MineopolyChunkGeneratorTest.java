@@ -1,6 +1,7 @@
 package com.mineopoly.world;
 
 import org.junit.jupiter.api.Test;
+import net.minecraft.world.level.block.Blocks;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -46,5 +47,13 @@ class MineopolyChunkGeneratorTest {
         }
         assertNotEquals(MineopolyChunkGenerator.surfaceHeight(512, 512),
                 MineopolyChunkGenerator.surfaceHeight(768, 768));
+    }
+
+    @Test
+    void terrainOutsideDistrictLandscapeUsesPlainsGround() {
+        assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(-65, 0));
+        assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(256, 0));
+        assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(0, -65));
+        assertEquals(Blocks.GRASS_BLOCK.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(0, 256));
     }
 }
