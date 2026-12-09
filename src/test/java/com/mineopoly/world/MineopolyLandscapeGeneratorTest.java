@@ -1,0 +1,51 @@
+package com.mineopoly.world;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashSet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MineopolyLandscapeGeneratorTest {
+
+    @Test
+    void gatewaysAreDeterministicAndOutsideBoard() {
+        var first = MineopolyLandscapeGenerator.landmarkBlocks(0, 0);
+        var second = MineopolyLandscapeGenerator.landmarkBlocks(0, 0);
+
+        assertEquals(first, second);
+        assertEquals(44, first.size());
+        assertEquals(first.size(), new HashSet<>(first.stream()
+                .map(MineopolyLandscapeGenerator.LandmarkBlock::position).toList()).size());
+
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
+        var board = MineopolyWorldConfig.boundsAt(0, 0);
+        for (var landmark : first) {
+            BlockPos pos = landmark.position();
+            assertTrue(pos.getX() >= landscape.minX() && pos.getX() < landscape.maxXExclusive());
+            assertTrue(pos.getZ() >= landscape.minZ() && pos.getZ() < landscape.maxZExclusive());
+            assertFalse(board.contains(pos.getX(), pos.getZ()));
+            assertTrue(pos.getY() >= MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1);
+            assertTrue(pos.getY() <= MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 3);
+        }
+
+        assertGateway(first, new BlockPos(96, 81, -59), Blocks.MOSSY_STONE_BRICKS);
+        assertGateway(first, new BlockPos(96, 81, 250), Blocks.SANDSTONE);
+        assertGateway(first, new BlockPos(-59, 81, 96), Blocks.PACKED_ICE);
+        assertGateway(first, new BlockPos(250, 81, 96), Blocks.PRISMARINE_BRICKS);
+    }
+
+    private static void assertGateway(
+            java.util.List<MineopolyLandscapeGenerator.LandmarkBlock> landmarks,
+            BlockPos expectedPosition,
+            Block expectedBlock
+    ) {
+        assertTrue(landmarks.stream().anyMatch(landmark -> landmark.position().equals(expectedPosition)
+                && landmark.block() == expectedBlock));
+    }
+}
