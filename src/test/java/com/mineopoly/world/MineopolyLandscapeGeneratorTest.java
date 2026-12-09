@@ -6,6 +6,9 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 
 import java.util.HashSet;
@@ -109,6 +112,36 @@ class MineopolyLandscapeGeneratorTest {
         assertEquals(Blocks.WATER, MineopolyLandscapeGenerator.surfaceBlockAt(224, 48, 0, 0));
         assertEquals(Blocks.WATER, MineopolyLandscapeGenerator.surfaceBlockAt(234, 48, 0, 0));
         assertEquals(Blocks.SAND, MineopolyLandscapeGenerator.surfaceBlockAt(235, 48, 0, 0));
+        Set<BlockPos> berm = MineopolyLandscapeGenerator.shoreBlocks(0, 0).stream()
+                .map(MineopolyLandscapeGenerator.LandmarkBlock::position)
+                .collect(Collectors.toSet());
+        int bermY = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1;
+        assertTrue(berm.contains(new BlockPos(235, bermY, 48)));
+
+        // Every water-to-land edge gets a raised sand block, so no cardinal gap is left in the rim.
+        int[][] cardinalOffsets = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
+            for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
+                if (MineopolyLandscapeGenerator.surfaceBlockAt(x, z, 0, 0) != Blocks.WATER) continue;
+                for (int[] offset : cardinalOffsets) {
+                    int shoreX = x + offset[0];
+                    int shoreZ = z + offset[1];
+                    if (MineopolyLandscapeGenerator.surfaceBlockAt(shoreX, shoreZ, 0, 0) == Blocks.WATER) {
+                        continue;
+                    }
+                    assertEquals(Blocks.SAND,
+                            MineopolyLandscapeGenerator.surfaceBlockAt(shoreX, shoreZ, 0, 0));
+                    assertTrue(berm.contains(new BlockPos(shoreX, bermY, shoreZ)),
+                            "Missing raised berm at " + shoreX + ", " + shoreZ);
+                }
+            }
+        }
+
+        Set<BlockPos> translatedBerm = MineopolyLandscapeGenerator.shoreBlocks(160, -96).stream()
+                .map(MineopolyLandscapeGenerator.LandmarkBlock::position)
+                .map(pos -> new BlockPos(pos.getX() - 160, pos.getY(), pos.getZ() + 96))
+                .collect(Collectors.toSet());
+        assertEquals(berm, translatedBerm);
         assertTrue(MineopolyLandscapeGenerator.surfaceBlockAt(224, 96, 0, 0) != Blocks.WATER);
     }
 

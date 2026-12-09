@@ -35,9 +35,11 @@ public final class MineopolyLandscapeGenerator {
         List<LandmarkBlock> landmarks = landmarkBlocks(layout);
         List<LandmarkBlock> plants = plantBlocks(layout);
         List<LandmarkBlock> trees = treeBlocks(layout);
+        List<LandmarkBlock> shore = shoreBlocks(layout);
         List<LandmarkBlock> features = new ArrayList<>(landmarks);
         features.addAll(plants);
         features.addAll(trees);
+        features.addAll(shore);
         Map<BlockPos, Block> featureByPosition = features.stream().collect(
                 Collectors.toMap(LandmarkBlock::position, LandmarkBlock::block));
         for (int z = landscape.minZ(); z < landscape.maxZExclusive(); z++) {
@@ -106,7 +108,32 @@ public final class MineopolyLandscapeGenerator {
                 changed++;
             }
         }
+        for (LandmarkBlock shoreBlock : shoreBlocks(layout)) {
+            if (!level.getBlockState(shoreBlock.position()).is(shoreBlock.block())) {
+                level.setBlock(shoreBlock.position(), shoreBlock.block().defaultBlockState(), 3);
+                changed++;
+            }
+        }
         return changed;
+    }
+
+    /** Raised sand bank blocks contain the lagoon water and keep the rim dry. */
+    static List<LandmarkBlock> shoreBlocks(int originX, int originZ) {
+        return shoreBlocks(layoutAt(originX, originZ));
+    }
+
+    private static List<LandmarkBlock> shoreBlocks(Layout layout) {
+        var bounds = layout.landscape();
+        int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1;
+        List<LandmarkBlock> shore = new ArrayList<>();
+        for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
+            for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
+                if (isOceanShoreAt(x, z, layout)) {
+                    shore.add(new LandmarkBlock(new BlockPos(x, y, z), Blocks.SAND));
+                }
+            }
+        }
+        return List.copyOf(shore);
     }
 
     /** Sparse district vegetation chosen entirely from world coordinates. */
