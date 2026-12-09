@@ -25,7 +25,10 @@ public final class MineopolyLandscapeGenerator {
         var board = MineopolyWorldConfig.boundsAt(originX, originZ);
         int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
         List<LandmarkBlock> landmarks = landmarkBlocks(originX, originZ);
-        Map<BlockPos, Block> landmarkByPosition = landmarks.stream().collect(
+        List<LandmarkBlock> plants = plantBlocks(originX, originZ);
+        List<LandmarkBlock> features = new ArrayList<>(landmarks);
+        features.addAll(plants);
+        Map<BlockPos, Block> featureByPosition = features.stream().collect(
                 Collectors.toMap(LandmarkBlock::position, LandmarkBlock::block));
         for (int z = landscape.minZ(); z < landscape.maxZExclusive(); z++) {
             for (int x = landscape.minX(); x < landscape.maxXExclusive(); x++) {
@@ -39,7 +42,7 @@ public final class MineopolyLandscapeGenerator {
                 }
                 for (int headY = y + 1; headY <= y + 2; headY++) {
                     BlockPos headroom = new BlockPos(x, headY, z);
-                    Block landmark = landmarkByPosition.get(headroom);
+                    Block landmark = featureByPosition.get(headroom);
                     if (!level.getBlockState(headroom).isAir()
                             && (landmark == null || !level.getBlockState(headroom).is(landmark))) {
                         throw new IllegalStateException("Landscape generation requires clear headroom at "
@@ -48,7 +51,7 @@ public final class MineopolyLandscapeGenerator {
                 }
             }
         }
-        for (LandmarkBlock landmark : landmarks) {
+        for (LandmarkBlock landmark : features) {
             var current = level.getBlockState(landmark.position());
             if (!current.isAir() && !current.is(landmark.block())) {
                 throw new IllegalStateException("Landscape gateway would overwrite "
@@ -80,7 +83,36 @@ public final class MineopolyLandscapeGenerator {
                 changed++;
             }
         }
+        for (LandmarkBlock plant : plantBlocks(originX, originZ)) {
+            if (!level.getBlockState(plant.position()).is(plant.block())) {
+                level.setBlock(plant.position(), plant.block().defaultBlockState(), 3);
+                changed++;
+            }
+        }
         return changed;
+    }
+
+    /** Sparse district vegetation chosen entirely from world coordinates. */
+    static List<LandmarkBlock> plantBlocks(int originX, int originZ) {
+        var bounds = MineopolyWorldConfig.landscapeBoundsAt(originX, originZ);
+        var board = MineopolyWorldConfig.boundsAt(originX, originZ);
+        int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1;
+        List<LandmarkBlock> plants = new ArrayList<>();
+        for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
+            for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
+                if (board.contains(x, z) || MineopolyWorldConfig.isLandscapeRoadAt(x, z, originX, originZ)
+                        || variation(x, z, 23)) continue;
+                Block plant = switch (MineopolyWorldConfig.districtBiomeAt(x, z, originX, originZ)) {
+                    case PLAINS -> variation(x, z, 2) ? Blocks.POPPY : Blocks.DANDELION;
+                    case DESERT -> Blocks.DEAD_BUSH;
+                    case FOREST -> Blocks.FERN;
+                    case SNOW -> Blocks.SNOW;
+                    case OCEAN -> Blocks.SEA_LANTERN;
+                };
+                plants.add(new LandmarkBlock(new BlockPos(x, y, z), plant));
+            }
+        }
+        return List.copyOf(plants);
     }
 
     /** Four deterministic arches mark where each road meets the landscape boundary. */

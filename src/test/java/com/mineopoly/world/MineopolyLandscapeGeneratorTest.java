@@ -40,6 +40,27 @@ class MineopolyLandscapeGeneratorTest {
         assertGateway(first, new BlockPos(250, 81, 96), Blocks.PRISMARINE_BRICKS);
     }
 
+    @Test
+    void districtDecorationsAreDeterministicAndOutsideBoardAndRoads() {
+        var first = MineopolyLandscapeGenerator.plantBlocks(0, 0);
+        var second = MineopolyLandscapeGenerator.plantBlocks(0, 0);
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
+        var board = MineopolyWorldConfig.boundsAt(0, 0);
+
+        assertFalse(first.isEmpty());
+        assertEquals(first, second);
+        assertEquals(first.size(), new HashSet<>(first.stream()
+                .map(MineopolyLandscapeGenerator.LandmarkBlock::position).toList()).size());
+        for (var plant : first) {
+            BlockPos pos = plant.position();
+            assertTrue(pos.getX() >= landscape.minX() && pos.getX() < landscape.maxXExclusive());
+            assertTrue(pos.getZ() >= landscape.minZ() && pos.getZ() < landscape.maxZExclusive());
+            assertFalse(board.contains(pos.getX(), pos.getZ()));
+            assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(pos.getX(), pos.getZ(), 0, 0));
+            assertEquals(MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1, pos.getY());
+        }
+    }
+
     private static void assertGateway(
             java.util.List<MineopolyLandscapeGenerator.LandmarkBlock> landmarks,
             BlockPos expectedPosition,
