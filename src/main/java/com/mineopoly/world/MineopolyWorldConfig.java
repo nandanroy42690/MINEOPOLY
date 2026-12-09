@@ -98,6 +98,11 @@ public final class MineopolyWorldConfig {
                 || worldZ < bounds.minZ() || worldZ >= bounds.maxZExclusive()) {
             throw new IllegalArgumentException("Coordinate is outside the configured landscape");
         }
+        return districtBiomeAtWithinLandscape(worldX, worldZ, originX, originZ);
+    }
+
+    /** District selector for callers that already validated the landscape bounds. */
+    static DistrictBiome districtBiomeAtWithinLandscape(int worldX, int worldZ, int originX, int originZ) {
         int xSide = worldX < originX ? 0 : worldX < originX + BOARD_WIDTH_BLOCKS ? 1 : 2;
         int zSide = worldZ < originZ ? 0 : worldZ < originZ + BOARD_WIDTH_BLOCKS ? 1 : 2;
         if (xSide == 1 && zSide == 1) return DistrictBiome.PLAINS;
