@@ -2,8 +2,12 @@
   "type": "minecraft:overworld",
   "generator": {
     "type": "mineopoly:district_terrain",
+    "layout_origin_x": 0,
+    "layout_origin_z": 0,
     "biome_source": {
       "type": "mineopoly:districts",
+      "layout_origin_x": 0,
+      "layout_origin_z": 0,
       "biomes": [
         "minecraft:plains",
         "minecraft:desert",

@@ -38,4 +38,19 @@ class MineopolyDistrictBiomeSourceTest {
         assertEquals(MineopolyWorldConfig.DistrictBiome.PLAINS,
                 MineopolyDistrictBiomeSource.districtAtQuart(0, 64));
     }
+
+    @Test
+    void districtBordersMoveWithConfiguredBoardOrigin() {
+        int originQuartX = 256;
+        int originQuartZ = -128;
+        assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
+                MineopolyDistrictBiomeSource.districtAtQuart(originQuartX - 16, originQuartZ - 16,
+                        1024, -512));
+        assertEquals(MineopolyWorldConfig.DistrictBiome.PLAINS,
+                MineopolyDistrictBiomeSource.districtAtQuart(originQuartX, originQuartZ,
+                        1024, -512));
+        assertEquals(MineopolyWorldConfig.DistrictBiome.DESERT,
+                MineopolyDistrictBiomeSource.districtAtQuart(originQuartX + 48, originQuartZ + 48,
+                        1024, -512));
+    }
 }

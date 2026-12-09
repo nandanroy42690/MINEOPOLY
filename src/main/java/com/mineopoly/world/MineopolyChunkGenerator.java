@@ -26,6 +26,10 @@ import java.util.concurrent.CompletableFuture;
 public final class MineopolyChunkGenerator extends ChunkGenerator {
     public static final MapCodec<MineopolyChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(BiomeSource.CODEC.fieldOf("biome_source").forGetter(ChunkGenerator::getBiomeSource))
+                    .and(com.mojang.serialization.Codec.INT.optionalFieldOf("layout_origin_x", 0)
+                            .forGetter(MineopolyChunkGenerator::layoutOriginX))
+                    .and(com.mojang.serialization.Codec.INT.optionalFieldOf("layout_origin_z", 0)
+                            .forGetter(MineopolyChunkGenerator::layoutOriginZ))
                     .apply(instance, MineopolyChunkGenerator::new));
 
     private static final int MIN_Y = -64;
@@ -35,10 +39,23 @@ public final class MineopolyChunkGenerator extends ChunkGenerator {
     private static final BlockState BEDROCK = Blocks.BEDROCK.defaultBlockState();
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
     private static final BlockState DIRT = Blocks.DIRT.defaultBlockState();
+    private final int layoutOriginX;
+    private final int layoutOriginZ;
 
     public MineopolyChunkGenerator(net.minecraft.world.level.biome.BiomeSource biomeSource) {
-        super(biomeSource, ignored -> BiomeGenerationSettings.EMPTY);
+        this(biomeSource, 0, 0);
     }
+
+    public MineopolyChunkGenerator(net.minecraft.world.level.biome.BiomeSource biomeSource,
+            int layoutOriginX, int layoutOriginZ) {
+        super(biomeSource, ignored -> BiomeGenerationSettings.EMPTY);
+        MineopolyWorldConfig.boundsAt(layoutOriginX, layoutOriginZ);
+        this.layoutOriginX = layoutOriginX;
+        this.layoutOriginZ = layoutOriginZ;
+    }
+
+    public int layoutOriginX() { return layoutOriginX; }
+    public int layoutOriginZ() { return layoutOriginZ; }
 
     @Override protected MapCodec<? extends ChunkGenerator> codec() { return CODEC; }
     @Override public int getGenDepth() { return GEN_DEPTH; }
@@ -66,11 +83,11 @@ public final class MineopolyChunkGenerator extends ChunkGenerator {
             for (int localX = 0; localX < 16; localX++) {
                 int x = startX + localX;
                 int z = startZ + localZ;
-                int surfaceY = surfaceHeight(x, z);
+                int surfaceY = surfaceHeight(x, z, layoutOriginX, layoutOriginZ);
                 for (int y = MIN_Y; y <= surfaceY; y++) {
                     BlockState state;
                     if (y == MIN_Y) state = BEDROCK;
-                    else if (y == surfaceY) state = surfaceBlock(x, z);
+                    else if (y == surfaceY) state = surfaceBlock(x, z, layoutOriginX, layoutOriginZ);
                     else if (y >= surfaceY - 3) state = DIRT;
                     else state = STONE;
                     chunk.setBlockState(pos.set(x, y, z), state, 0);
@@ -83,47 +100,57 @@ public final class MineopolyChunkGenerator extends ChunkGenerator {
     @Override
     public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor heightAccessor,
             RandomState randomState) {
-        return surfaceHeight(x, z) + 1;
+        return surfaceHeight(x, z, layoutOriginX, layoutOriginZ) + 1;
     }
 
     @Override
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor heightAccessor, RandomState randomState) {
         int minY = heightAccessor.getMinY();
         BlockState[] states = new BlockState[heightAccessor.getHeight()];
-        int surfaceY = surfaceHeight(x, z);
+        int surfaceY = surfaceHeight(x, z, layoutOriginX, layoutOriginZ);
         for (int index = 0; index < states.length; index++) {
             int y = minY + index;
             states[index] = y < minY + 1 ? BEDROCK : y <= surfaceY
-                    ? (y == surfaceY ? surfaceBlock(x, z) : y >= surfaceY - 3 ? DIRT : STONE)
+                    ? (y == surfaceY ? surfaceBlock(x, z, layoutOriginX, layoutOriginZ)
+                            : y >= surfaceY - 3 ? DIRT : STONE)
                     : Blocks.AIR.defaultBlockState();
         }
         return new NoiseColumn(minY, states);
     }
 
     @Override public void addDebugScreenInfo(List<String> info, RandomState randomState, BlockPos pos) {
-        info.add("Mineopoly terrain surface: " + surfaceHeight(pos.getX(), pos.getZ()));
+        info.add("Mineopoly terrain surface: " + surfaceHeight(pos.getX(), pos.getZ(), layoutOriginX, layoutOriginZ));
     }
 
     static int surfaceHeight(int x, int z) {
+        return surfaceHeight(x, z, 0, 0);
+    }
+
+    static int surfaceHeight(int x, int z, int originX, int originZ) {
         // Keep the board and its 64-block landscape ring level for board support and roads.
-        if (x >= -64 && x < MineopolyWorldConfig.BOARD_WIDTH_BLOCKS + 64
-                && z >= -64 && z < MineopolyWorldConfig.BOARD_WIDTH_BLOCKS + 64) return FLAT_SURFACE;
-        double broad = valueNoise(x, z, 96, 0x4d494e45L);
-        double detail = valueNoise(x, z, 32, 0x4f504f4c59L);
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(originX, originZ);
+        if (x >= landscape.minX() && x < landscape.maxXExclusive()
+                && z >= landscape.minZ() && z < landscape.maxZExclusive()) return FLAT_SURFACE;
+        double broad = valueNoise(x - originX, z - originZ, 96, 0x4d494e45L);
+        double detail = valueNoise(x - originX, z - originZ, 32, 0x4f504f4c59L);
         int raw = FLAT_SURFACE + (int) Math.round(broad * 12.0 + detail * 3.0);
         // Smoothly blend the level board region into the surrounding terrain at its edges.
-        int distance = Math.max(Math.max(-64 - x, x - (MineopolyWorldConfig.BOARD_WIDTH_BLOCKS + 63)),
-                Math.max(-64 - z, z - (MineopolyWorldConfig.BOARD_WIDTH_BLOCKS + 63)));
+        int distance = Math.max(Math.max(landscape.minX() - x, x - (landscape.maxXExclusive() - 1)),
+                Math.max(landscape.minZ() - z, z - (landscape.maxZExclusive() - 1)));
         double blend = Math.max(0.0, Math.min(1.0, distance / 48.0));
         return FLAT_SURFACE + (int) Math.round((raw - FLAT_SURFACE) * blend);
     }
 
     static BlockState surfaceBlock(int x, int z) {
-        var landscape = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
+        return surfaceBlock(x, z, 0, 0);
+    }
+
+    static BlockState surfaceBlock(int x, int z, int originX, int originZ) {
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(originX, originZ);
         boolean insideLandscape = x >= landscape.minX() && x < landscape.maxXExclusive()
                 && z >= landscape.minZ() && z < landscape.maxZExclusive();
         var district = insideLandscape
-                ? MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, 0, 0)
+                ? MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, originX, originZ)
                 : MineopolyWorldConfig.DistrictBiome.PLAINS;
         return switch (district) {
             case DESERT, OCEAN -> Blocks.SAND.defaultBlockState();

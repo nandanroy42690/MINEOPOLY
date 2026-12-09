@@ -36,6 +36,19 @@ class MineopolyChunkGeneratorTest {
     }
 
     @Test
+    void terrainLayoutMovesWithConfiguredBoardOrigin() {
+        int originX = 1024;
+        int originZ = -512;
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(originX, originZ);
+        assertEquals(MineopolyWorldConfig.LANDSCAPE_SURFACE_Y,
+                MineopolyChunkGenerator.surfaceHeight(landscape.minX(), landscape.minZ(), originX, originZ));
+        assertEquals(MineopolyWorldConfig.LANDSCAPE_SURFACE_Y,
+                MineopolyChunkGenerator.surfaceHeight(originX + 32, originZ + 32, originX, originZ));
+        assertEquals(MineopolyChunkGenerator.surfaceHeight(512, 512),
+                MineopolyChunkGenerator.surfaceHeight(1536, 0, originX, originZ));
+    }
+
+    @Test
     void neighboringColumnsJoinSmoothlyAtChunkBoundaries() {
         for (int boundary = -64; boundary <= 1024; boundary += 16) {
             for (int offset = -64; offset <= 1024; offset += 64) {

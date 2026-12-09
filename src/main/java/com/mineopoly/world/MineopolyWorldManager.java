@@ -49,6 +49,18 @@ public final class MineopolyWorldManager {
         // Only allow generation in the dedicated dimension.
         requireMineopolyDimension(level);
 
+        if (!(level.getChunkSource().getGenerator() instanceof MineopolyChunkGenerator generator)) {
+            throw new IllegalStateException("The MINEOPOLY dimension must use the district terrain generator.");
+        }
+        if (originX != generator.layoutOriginX() || originZ != generator.layoutOriginZ()) {
+            throw new IllegalArgumentException("Board origin must match the dimension terrain layout at ("
+                    + generator.layoutOriginX() + ", " + generator.layoutOriginZ() + ").");
+        }
+        if (!(generator.getBiomeSource() instanceof MineopolyDistrictBiomeSource biomeSource)
+                || biomeSource.layoutOriginX() != originX || biomeSource.layoutOriginZ() != originZ) {
+            throw new IllegalStateException("The MINEOPOLY dimension biome layout does not match its terrain layout.");
+        }
+
         MineopolyWorldBounds bounds =
                 MineopolyWorldConfig.boundsAt(originX, originZ);
 

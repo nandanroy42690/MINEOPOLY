@@ -58,6 +58,17 @@ public final class MineopolyGameCommands {
         }
     }
 
+    private static int generateBoardAtConfiguredOrigin(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var generator = context.getSource().getLevel().getChunkSource().getGenerator();
+        if (generator instanceof com.mineopoly.world.MineopolyChunkGenerator mineopolyGenerator) {
+            return generateBoard(context, mineopolyGenerator.layoutOriginX(), mineopolyGenerator.layoutOriginZ());
+        }
+        return generateBoard(context, MineopolyWorldConfig.CANONICAL_BOARD_ORIGIN_X,
+                MineopolyWorldConfig.CANONICAL_BOARD_ORIGIN_Z);
+    }
+
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(Commands.literal("mineopoly")
@@ -73,9 +84,7 @@ public final class MineopolyGameCommands {
                                 })
                                 .then(Commands.literal("generate").requires(source -> source.getPlayer() != null
                                         && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
-                                        .executes(context -> generateBoard(context,
-                                                MineopolyWorldConfig.CANONICAL_BOARD_ORIGIN_X,
-                                                MineopolyWorldConfig.CANONICAL_BOARD_ORIGIN_Z))
+                                        .executes(MineopolyGameCommands::generateBoardAtConfiguredOrigin)
                                         .then(Commands.argument("originX", IntegerArgumentType.integer())
                                                 .then(Commands.argument("originZ", IntegerArgumentType.integer())
                                                         .executes(context -> generateBoard(context,
