@@ -1,9 +1,12 @@
 package com.mineopoly.world;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 
 import java.util.HashSet;
 
@@ -12,6 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MineopolyLandscapeGeneratorTest {
+
+    @BeforeAll
+    static void bootstrapMinecraftRegistries() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
 
     @Test
     void gatewaysAreDeterministicAndOutsideBoard() {
@@ -58,6 +67,26 @@ class MineopolyLandscapeGeneratorTest {
             assertFalse(board.contains(pos.getX(), pos.getZ()));
             assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(pos.getX(), pos.getZ(), 0, 0));
             assertEquals(MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 1, pos.getY());
+        }
+    }
+
+    @Test
+    void forestTreesAreDeterministicSeparatedAndStayInsideForestDistricts() {
+        var first = MineopolyLandscapeGenerator.treeBlocks(0, 0);
+        var second = MineopolyLandscapeGenerator.treeBlocks(0, 0);
+        var board = MineopolyWorldConfig.boundsAt(0, 0);
+
+        assertFalse(first.isEmpty());
+        assertEquals(first, second);
+        assertEquals(first.size(), new HashSet<>(first.stream()
+                .map(MineopolyLandscapeGenerator.LandmarkBlock::position).toList()).size());
+        for (var part : first) {
+            BlockPos pos = part.position();
+            assertFalse(board.contains(pos.getX(), pos.getZ()));
+            assertEquals(MineopolyWorldConfig.DistrictBiome.FOREST,
+                    MineopolyWorldConfig.districtBiomeAt(pos.getX(), pos.getZ(), 0, 0));
+            assertFalse(MineopolyWorldConfig.isLandscapeRoadAt(pos.getX(), pos.getZ(), 0, 0));
+            assertTrue(pos.getY() <= MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 4);
         }
     }
 

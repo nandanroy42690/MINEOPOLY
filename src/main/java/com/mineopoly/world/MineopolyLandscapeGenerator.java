@@ -15,6 +15,7 @@ public final class MineopolyLandscapeGenerator {
     private static final int ROAD_EDGE_WIDTH = 3;
 
     record LandmarkBlock(BlockPos position, Block block) { }
+    private static final int TREE_CLEARANCE = 5;
     private record Layout(int originX, int originZ, MineopolyWorldBounds board,
                           MineopolyWorldConfig.LandscapeBounds landscape,
                           int centerX, int centerZ) { }
@@ -29,8 +30,10 @@ public final class MineopolyLandscapeGenerator {
         int y = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
         List<LandmarkBlock> landmarks = landmarkBlocks(layout);
         List<LandmarkBlock> plants = plantBlocks(layout);
+        List<LandmarkBlock> trees = treeBlocks(layout);
         List<LandmarkBlock> features = new ArrayList<>(landmarks);
         features.addAll(plants);
+        features.addAll(trees);
         Map<BlockPos, Block> featureByPosition = features.stream().collect(
                 Collectors.toMap(LandmarkBlock::position, LandmarkBlock::block));
         for (int z = landscape.minZ(); z < landscape.maxZExclusive(); z++) {
@@ -43,7 +46,7 @@ public final class MineopolyLandscapeGenerator {
                     throw new IllegalStateException("Landscape generation would overwrite "
                             + current.getBlock() + " at " + surface);
                 }
-                for (int headY = y + 1; headY <= y + 2; headY++) {
+                for (int headY = y + 1; headY <= y + TREE_CLEARANCE; headY++) {
                     BlockPos headroom = new BlockPos(x, headY, z);
                     Block landmark = featureByPosition.get(headroom);
                     if (!level.getBlockState(headroom).isAir()
@@ -93,6 +96,12 @@ public final class MineopolyLandscapeGenerator {
                 changed++;
             }
         }
+        for (LandmarkBlock treeBlock : treeBlocks(layout)) {
+            if (!level.getBlockState(treeBlock.position()).is(treeBlock.block())) {
+                level.setBlock(treeBlock.position(), treeBlock.block().defaultBlockState(), 3);
+                changed++;
+            }
+        }
         return changed;
     }
 
@@ -108,7 +117,7 @@ public final class MineopolyLandscapeGenerator {
         List<LandmarkBlock> plants = new ArrayList<>();
         for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
             for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
-                if (board.contains(x, z) || isRoadAt(x, z, layout)
+                if (board.contains(x, z) || isRoadAt(x, z, layout) || isTreeColumn(x, z, layout)
                         || variation(x, z, 23)) continue;
                 Block plant = switch (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
                         x, z, layout.originX(), layout.originZ())) {
@@ -122,6 +131,78 @@ public final class MineopolyLandscapeGenerator {
             }
         }
         return List.copyOf(plants);
+    }
+
+    /** Deterministic small trees add vertical landmarks to forest districts. */
+    static List<LandmarkBlock> treeBlocks(int originX, int originZ) {
+        return treeBlocks(layoutAt(originX, originZ));
+    }
+
+    private static List<LandmarkBlock> treeBlocks(Layout layout) {
+        var bounds = layout.landscape();
+        var board = layout.board();
+        int groundY = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
+        List<LandmarkBlock> trees = new ArrayList<>();
+        for (int z = bounds.minZ() + 4; z < bounds.maxZExclusive() - 4; z++) {
+            for (int x = bounds.minX() + 4; x < bounds.maxXExclusive() - 4; x++) {
+                if (board.contains(x, z) || isRoadAt(x, z, layout)
+                        || Math.abs(x - layout.centerX()) <= 3
+                        || Math.abs(z - layout.centerZ()) <= 3
+                        || !isForestTreeSpace(x, z, layout) || !isTreeCandidate(x, z)) continue;
+                for (int dy = 1; dy <= 2; dy++) {
+                    trees.add(new LandmarkBlock(new BlockPos(x, groundY + dy, z), Blocks.OAK_LOG));
+                }
+                for (int dz = -2; dz <= 2; dz++) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        int distance = Math.abs(dx) + Math.abs(dz);
+                        if (distance > 3 || (Math.abs(dx) == 2 && Math.abs(dz) == 2)) continue;
+                        trees.add(new LandmarkBlock(new BlockPos(x + dx, groundY + 3, z + dz),
+                                Blocks.OAK_LEAVES));
+                    }
+                }
+                trees.add(new LandmarkBlock(new BlockPos(x, groundY + 4, z), Blocks.OAK_LEAVES));
+            }
+        }
+        return List.copyOf(trees);
+    }
+
+    private static boolean isTreeColumn(int x, int z, Layout layout) {
+        return isForest(x, z, layout) && isTreeCandidate(x, z);
+    }
+
+    private static boolean isForest(int x, int z, Layout layout) {
+        return MineopolyWorldConfig.districtBiomeAtWithinLandscape(
+                x, z, layout.originX(), layout.originZ()) == MineopolyWorldConfig.DistrictBiome.FOREST;
+    }
+
+    private static boolean isForestTreeSpace(int x, int z, Layout layout) {
+        for (int dz = -2; dz <= 2; dz++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                int leafX = x + dx;
+                int leafZ = z + dz;
+                if (!isForest(leafX, leafZ, layout) || layout.board().contains(leafX, leafZ)
+                        || isRoadAt(leafX, leafZ, layout)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isTreeCandidate(int x, int z) {
+        if (!isBaseTreeCandidate(x, z)) return false;
+        for (int dz = -4; dz <= 4; dz++) {
+            for (int dx = -4; dx <= 4; dx++) {
+                if (dx == 0 && dz == 0) continue;
+                int neighborX = x + dx;
+                int neighborZ = z + dz;
+                if ((neighborZ < z || (neighborZ == z && neighborX < x))
+                        && isBaseTreeCandidate(neighborX, neighborZ)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isBaseTreeCandidate(int x, int z) {
+        return Math.floorMod((long) x * 73428767L + (long) z * 912931L, 211) == 0;
     }
 
     /** Four deterministic arches mark where each road meets the landscape boundary. */

@@ -36,6 +36,8 @@ class MineopolyBoardProtectionTest {
         assertFalse(MineopolyBoardProtection.containsProtectedBoardBlock(
                 BOARD, new BlockPos(32, 77, -16)));
         assertFalse(MineopolyBoardProtection.containsProtectedBoardBlock(
+                BOARD, new BlockPos(32, 83, -16)));
+        assertTrue(MineopolyBoardProtection.containsProtectedBoardBlock(
                 BOARD, new BlockPos(32, 82, -16)));
     }
 

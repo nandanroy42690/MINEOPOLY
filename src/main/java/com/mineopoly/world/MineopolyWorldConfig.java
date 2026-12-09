@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /** Fixed physical-generation settings for a MINEOPOLY board. */
 public final class MineopolyWorldConfig {
-    public static final int GENERATION_VERSION = 11;
+    public static final int GENERATION_VERSION = 12;
     public static final int CANONICAL_BOARD_ORIGIN_X = 0;
     public static final int CANONICAL_BOARD_ORIGIN_Z = 0;
     public static final int BOARD_WIDTH_BLOCKS =

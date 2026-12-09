@@ -94,7 +94,7 @@ public final class MineopolyBoardProtection {
         var landscape = MineopolyWorldConfig.landscapeBoundsAt(
                 generation.originX(), generation.originZ());
         int minY = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y;
-        int maxYExclusive = BoardConfig.BOARD_Y_LEVEL + 2;
+        int maxYExclusive = MineopolyWorldConfig.LANDSCAPE_SURFACE_Y + 5;
         return pos.getX() >= landscape.minX() && pos.getX() < landscape.maxXExclusive()
                 && pos.getZ() >= landscape.minZ() && pos.getZ() < landscape.maxZExclusive()
                 && pos.getY() >= minY && pos.getY() < maxYExclusive;
