@@ -107,6 +107,8 @@ class MineopolyLandscapeGeneratorTest {
         }
         assertTrue(waterBlocks > 100);
         assertEquals(Blocks.WATER, MineopolyLandscapeGenerator.surfaceBlockAt(224, 48, 0, 0));
+        assertEquals(Blocks.WATER, MineopolyLandscapeGenerator.surfaceBlockAt(234, 48, 0, 0));
+        assertEquals(Blocks.SAND, MineopolyLandscapeGenerator.surfaceBlockAt(235, 48, 0, 0));
         assertTrue(MineopolyLandscapeGenerator.surfaceBlockAt(224, 96, 0, 0) != Blocks.WATER);
     }
 

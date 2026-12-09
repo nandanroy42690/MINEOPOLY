@@ -122,7 +122,7 @@ public final class MineopolyLandscapeGenerator {
         for (int z = bounds.minZ(); z < bounds.maxZExclusive(); z++) {
             for (int x = bounds.minX(); x < bounds.maxXExclusive(); x++) {
                 if (board.contains(x, z) || isRoadAt(x, z, layout) || isTreeColumn(x, z, layout)
-                        || isOceanWaterAt(x, z, layout)
+                        || isOceanWaterAt(x, z, layout) || isOceanShoreAt(x, z, layout)
                         || variation(x, z, 23)) continue;
                 Block plant = switch (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
                         x, z, layout.originX(), layout.originZ())) {
@@ -259,6 +259,7 @@ public final class MineopolyLandscapeGenerator {
             return edge ? Blocks.STONE_BRICKS : Blocks.GRAVEL;
         }
         if (isOceanWaterAt(x, z, layout)) return Blocks.WATER;
+        if (isOceanShoreAt(x, z, layout)) return Blocks.SAND;
         return switch (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
                 x, z, layout.originX(), layout.originZ())) {
             case PLAINS -> variation(x, z, 11) ? Blocks.COARSE_DIRT : Blocks.GRASS_BLOCK;
@@ -282,6 +283,21 @@ public final class MineopolyLandscapeGenerator {
         return dx * dx * LAGOON_RADIUS_Z * LAGOON_RADIUS_Z
                 + dz * dz * LAGOON_RADIUS_X * LAGOON_RADIUS_X
                 <= LAGOON_RADIUS_X * LAGOON_RADIUS_X * LAGOON_RADIUS_Z * LAGOON_RADIUS_Z;
+    }
+
+    /** One-block sand rim softens the lagoon edge and keeps decorations out of the shore. */
+    private static boolean isOceanShoreAt(int x, int z, Layout layout) {
+        if (MineopolyWorldConfig.districtBiomeAtWithinLandscape(
+                x, z, layout.originX(), layout.originZ()) != MineopolyWorldConfig.DistrictBiome.OCEAN
+                || isOceanWaterAt(x, z, layout)) {
+            return false;
+        }
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if ((dx != 0 || dz != 0) && isOceanWaterAt(x + dx, z + dz, layout)) return true;
+            }
+        }
+        return false;
     }
 
     private static Layout layoutAt(int originX, int originZ) {
