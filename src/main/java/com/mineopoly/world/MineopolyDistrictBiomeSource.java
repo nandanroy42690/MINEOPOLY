@@ -39,16 +39,7 @@ public final class MineopolyDistrictBiomeSource extends BiomeSource {
 
     @Override
     public Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ, Climate.Sampler sampler) {
-        int x = quartX * 4;
-        int z = quartZ * 4;
-        MineopolyWorldConfig.DistrictBiome district;
-        var landscape = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
-        if (x < landscape.minX() || x >= landscape.maxXExclusive()
-                || z < landscape.minZ() || z >= landscape.maxZExclusive()) {
-            district = MineopolyWorldConfig.DistrictBiome.PLAINS;
-        } else {
-            district = MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, 0, 0);
-        }
+        MineopolyWorldConfig.DistrictBiome district = districtAtQuart(quartX, quartZ);
         int index = switch (district) {
             case PLAINS -> 0;
             case DESERT -> 1;
@@ -57,5 +48,17 @@ public final class MineopolyDistrictBiomeSource extends BiomeSource {
             case OCEAN -> 4;
         };
         return orderedBiomes.get(index);
+    }
+
+    /** Resolves the biome-source's 4-block sample against the canonical chunk layout. */
+    static MineopolyWorldConfig.DistrictBiome districtAtQuart(int quartX, int quartZ) {
+        int x = Math.multiplyExact(quartX, 4);
+        int z = Math.multiplyExact(quartZ, 4);
+        var landscape = MineopolyWorldConfig.landscapeBoundsAt(0, 0);
+        if (x < landscape.minX() || x >= landscape.maxXExclusive()
+                || z < landscape.minZ() || z >= landscape.maxZExclusive()) {
+            return MineopolyWorldConfig.DistrictBiome.PLAINS;
+        }
+        return MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, 0, 0);
     }
 }
