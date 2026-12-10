@@ -105,7 +105,16 @@ public final class MineopolyPlayerEvents {
                 + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()
                         + " (use /mineopoly game buy or auction)").orElse("")
                 + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
-                        + " for " + offer.price() + " coins").orElse("");
+                        + " for " + offer.price() + " coins").orElse("")
+                + sessions.getAuctions(session.id()).stream()
+                        .filter(auction -> auction.status()
+                                == com.mineopoly.property.PropertyAuctionManager.Status.OPEN)
+                        .map(auction -> " | open auction: " + auction.propertyId() + " high bid $"
+                                + auction.highBid() + (auction.highBidder() == null ? ""
+                                        : " by " + players.getPlayer(auction.highBidder())
+                                                .map(MineopolyPlayer::username)
+                                                .orElse(auction.highBidder().toString())))
+                        .collect(java.util.stream.Collectors.joining());
         var lines = new java.util.ArrayList<net.minecraft.network.chat.Component>();
         lines.add(net.minecraft.network.chat.Component.literal(summary)
                 .withStyle(net.minecraft.ChatFormatting.GOLD));
