@@ -8,7 +8,8 @@ class MineopolyPlayerEventsTest {
     @Test
     void disconnectNoticeExplainsPauseAndResumeAction() {
         assertEquals("Alex disconnected. MINEOPOLY game paused; host can resume with "
-                        + "/mineopoly game resume.",
+                        + "/mineopoly game resume. An offline active turn is skipped automatically after five minutes "
+                        + "if no game action is pending.",
                 MineopolyPlayerEvents.disconnectNotice("Alex"));
     }
 
