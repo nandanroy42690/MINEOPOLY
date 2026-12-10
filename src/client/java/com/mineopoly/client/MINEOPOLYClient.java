@@ -3,6 +3,7 @@ package com.mineopoly.client;
 
 import com.mineopoly.client.minimap.MinimapRenderer;
 import com.mineopoly.client.minimap.MinimapScreen;
+import com.mineopoly.client.presentation.GameMenuScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -18,6 +19,7 @@ import net.minecraft.resources.Identifier;
 public class MINEOPOLYClient implements ClientModInitializer {
 
 	private static KeyMapping minimapKey;
+	private static KeyMapping gameMenuKey;
 
 	private static final int COMPACT_SIZE = 165;
 	private static final int HUD_MARGIN = 8;
@@ -40,6 +42,15 @@ public class MINEOPOLYClient implements ClientModInitializer {
 						"key.mineopoly.open_minimap",
 						InputConstants.Type.KEYSYM,
 						InputConstants.KEY_M,
+						category
+				)
+		);
+
+		gameMenuKey = KeyBindingHelper.registerKeyBinding(
+				new KeyMapping(
+						"key.mineopoly.open_game_menu",
+						InputConstants.Type.KEYSYM,
+						InputConstants.KEY_G,
 						category
 				)
 		);
@@ -90,6 +101,12 @@ public class MINEOPOLYClient implements ClientModInitializer {
 
 		// M key toggles compact and expanded modes
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+
+			while (gameMenuKey.consumeClick()) {
+				if (client.player != null && client.level != null && client.screen == null) {
+					client.setScreen(new GameMenuScreen());
+				}
+			}
 
 			while (minimapKey.consumeClick()) {
 
