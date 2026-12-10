@@ -8,33 +8,43 @@ import net.minecraft.network.chat.Component;
 /** A lightweight client menu for the existing in-game session commands. */
 public final class GameMenuScreen extends Screen {
 
-    private static final int PANEL_WIDTH = 250;
+    private static final int PANEL_WIDTH = 280;
+    private static final int PANEL_HEIGHT = 216;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 6;
+    private static final String[][] ACTIONS = {
+            {"menu.mineopoly.status", "mineopoly game status"},
+            {"menu.mineopoly.scoreboard", "mineopoly game scoreboard"},
+            {"menu.mineopoly.assets", "mineopoly game assets"},
+            {"menu.mineopoly.leaderboard", "mineopoly game leaderboard"},
+            {"menu.mineopoly.roll", "mineopoly game roll"},
+            {"menu.mineopoly.start", "mineopoly game start"},
+            {"menu.mineopoly.pause", "mineopoly game pause"},
+            {"menu.mineopoly.resume", "mineopoly game resume"}
+    };
 
     public GameMenuScreen() {
-        super(Component.literal("MINEOPOLY Game Menu"));
+        super(Component.translatable("menu.mineopoly.title"));
     }
 
     @Override
     protected void init() {
-        int buttonWidth = Math.min(PANEL_WIDTH - 32, this.width - 24);
-        int left = (this.width - buttonWidth) / 2;
-        int firstY = this.height / 2 - 46;
+        int panelWidth = Math.max(1, Math.min(PANEL_WIDTH, this.width - 12));
+        int buttonWidth = Math.max(1, (panelWidth - 36) / 2);
+        int left = (this.width - panelWidth) / 2 + 12;
+        int firstY = Math.max(8, (this.height - PANEL_HEIGHT) / 2) + 54;
 
-        addCommandButton("Game status", "mineopoly game status", left, firstY, buttonWidth);
-        addCommandButton("Scoreboard", "mineopoly game scoreboard", left,
-                firstY + BUTTON_HEIGHT + BUTTON_GAP, buttonWidth);
-        addCommandButton("My assets", "mineopoly game assets", left,
-                firstY + (BUTTON_HEIGHT + BUTTON_GAP) * 2, buttonWidth);
-        addCommandButton("Leaderboard", "mineopoly game leaderboard", left,
-                firstY + (BUTTON_HEIGHT + BUTTON_GAP) * 3, buttonWidth);
-        addCommandButton("Roll dice", "mineopoly game roll", left,
-                firstY + (BUTTON_HEIGHT + BUTTON_GAP) * 4, buttonWidth);
+        for (int index = 0; index < ACTIONS.length; index++) {
+            int column = index % 2;
+            int row = index / 2;
+            addCommandButton(ACTIONS[index][0], ACTIONS[index][1],
+                    left + column * (buttonWidth + BUTTON_GAP),
+                    firstY + row * (BUTTON_HEIGHT + BUTTON_GAP), buttonWidth);
+        }
     }
 
-    private void addCommandButton(String label, String command, int x, int y, int width) {
-        this.addRenderableWidget(Button.builder(Component.literal(label), button -> {
+    private void addCommandButton(String labelKey, String command, int x, int y, int width) {
+        this.addRenderableWidget(Button.builder(Component.translatable(labelKey), button -> {
             if (this.minecraft != null && this.minecraft.player != null
                     && this.minecraft.player.connection != null) {
                 this.minecraft.player.connection.sendCommand(command);
@@ -46,8 +56,8 @@ public final class GameMenuScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0x99000000);
-        int panelWidth = Math.min(PANEL_WIDTH, this.width - 12);
-        int panelHeight = 210;
+        int panelWidth = Math.max(1, Math.min(PANEL_WIDTH, this.width - 12));
+        int panelHeight = Math.min(PANEL_HEIGHT, Math.max(1, this.height - 8));
         int left = (this.width - panelWidth) / 2;
         int top = (this.height - panelHeight) / 2;
 
@@ -55,9 +65,9 @@ public final class GameMenuScreen extends Screen {
         graphics.fill(left, top, left + panelWidth, top + 2, 0xFF64D8D0);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 12, 0xFFFFFFFF);
         graphics.drawCenteredString(this.font,
-                Component.literal("Choose a game action"), this.width / 2, top + 29, 0xFFB9C9DE);
+                Component.translatable("menu.mineopoly.subtitle"), this.width / 2, top + 29, 0xFFB9C9DE);
         graphics.drawCenteredString(this.font,
-                Component.literal("G: open menu  •  Esc: close"), this.width / 2,
+                Component.translatable("menu.mineopoly.hint"), this.width / 2,
                 top + panelHeight - 16, 0xFF8FA2B8);
 
         super.render(graphics, mouseX, mouseY, partialTick);

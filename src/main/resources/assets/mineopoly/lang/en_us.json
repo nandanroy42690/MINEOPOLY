@@ -1,0 +1,16 @@
+{
+  "key.categories.mineopoly.general": "MINEOPOLY",
+  "key.mineopoly.open_minimap": "Open MINEOPOLY minimap",
+  "key.mineopoly.open_game_menu": "Open MINEOPOLY game menu",
+  "menu.mineopoly.title": "MINEOPOLY Game Menu",
+  "menu.mineopoly.subtitle": "Choose a game action",
+  "menu.mineopoly.hint": "G: open menu  •  Esc: close",
+  "menu.mineopoly.status": "Game status",
+  "menu.mineopoly.scoreboard": "Scoreboard",
+  "menu.mineopoly.assets": "My assets",
+  "menu.mineopoly.leaderboard": "Leaderboard",
+  "menu.mineopoly.roll": "Roll dice",
+  "menu.mineopoly.start": "Start game",
+  "menu.mineopoly.pause": "Pause game",
+  "menu.mineopoly.resume": "Resume game"
+}
