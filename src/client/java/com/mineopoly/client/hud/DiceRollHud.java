@@ -8,8 +8,10 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 
 /** Displays a short animated client-side presentation for the server's dice result message. */
 public final class DiceRollHud {
@@ -44,6 +46,9 @@ public final class DiceRollHud {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (ticksRemaining > 0) {
+				if (ticksRemaining == 6 && client.player != null) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.8F));
+				}
 				ticksRemaining--;
 				animationFrame++;
 			}
