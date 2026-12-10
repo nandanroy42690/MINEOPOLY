@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component;
 public class MinimapScreen extends Screen {
 
     public MinimapScreen() {
-        super(Component.literal("MINEOPOLY Board"));
+        super(Component.translatable("screen.mineopoly.minimap.title"));
     }
 
     @Override

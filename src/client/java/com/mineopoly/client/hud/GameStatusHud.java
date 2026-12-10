@@ -76,21 +76,30 @@ public final class GameStatusHud {
                     int height = tile == null ? 42 : 54;
                     graphics.fill(x, y, x + PANEL_WIDTH, y + height, 0xB0101420);
                     graphics.fill(x, y, x + 3, y + height, 0xFFFFD45C);
-                    graphics.drawString(client.font, Component.literal("MINEOPOLY"), x + 10, y + 6,
+                    graphics.drawString(client.font, Component.translatable("hud.mineopoly.title"), x + 10, y + 6,
                             0xFFFFD45C, false);
                     graphics.drawString(client.font, Component.literal(balance), x + PANEL_WIDTH - 10
                             - client.font.width(balance), y + 6, 0xFFFFFFFF, false);
-                    graphics.drawString(client.font, Component.literal(status), x + 10, y + 19,
+                    String gameState = status.startsWith("Game: ") ? status.substring("Game: ".length()) : status;
+                    graphics.drawString(client.font, Component.translatable("hud.mineopoly.game_status", gameState),
+                            x + 10, y + 19,
                             0xFFE2E6EF, false);
                     String localTurn = turn;
                     if (turn.startsWith("Turn: ") && turn.substring(6)
                             .equalsIgnoreCase(client.player.getGameProfile().name())) {
-                        localTurn = "Your turn";
+                        localTurn = null;
                     }
-                    graphics.drawString(client.font, Component.literal(localTurn), x + 10, y + 31,
-                            localTurn.equals("Your turn") ? 0xFF74E39A : 0xFFE2E6EF, false);
+                    Component turnLabel = localTurn == null
+                            ? Component.translatable("hud.mineopoly.your_turn")
+                            : localTurn.startsWith("Turn: ")
+                                    ? Component.translatable("hud.mineopoly.turn", localTurn.substring(6))
+                                    : Component.translatable("hud.mineopoly.turn_unavailable");
+                    graphics.drawString(client.font, turnLabel, x + 10, y + 31,
+                            localTurn == null ? 0xFF74E39A : 0xFFE2E6EF, false);
                     if (tile != null) {
-                        graphics.drawString(client.font, Component.literal(tile), x + 10, y + 43,
+                        String tileName = tile.startsWith("Tile: ") ? tile.substring("Tile: ".length()) : tile;
+                        graphics.drawString(client.font, Component.translatable("hud.mineopoly.tile", tileName),
+                                x + 10, y + 43,
                                 0xFFE2E6EF, false);
                     }
                 });
