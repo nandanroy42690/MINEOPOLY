@@ -6,7 +6,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -15,9 +14,7 @@ import java.util.WeakHashMap;
 
 /** Automatically advances a disconnected current player's turn after a grace period. */
 public final class MineopolyDisconnectTimeouts {
-    private static final int TICKS_PER_SECOND = 20;
-    private static final int DISCONNECT_TIMEOUT_TICKS = 5 * 60 * TICKS_PER_SECOND;
-    private static final Map<MinecraftServer, Map<UUID, Timeout>> TIMEOUTS = new WeakHashMap<>();
+    private static final Map<MinecraftServer, DisconnectTimeoutTracker> TIMEOUTS = new WeakHashMap<>();
 
     private MineopolyDisconnectTimeouts() {
     }
@@ -28,7 +25,7 @@ public final class MineopolyDisconnectTimeouts {
 
     private static void tick(MinecraftServer server) {
         GameSessionManager manager = MineopolyServer.getGameSessionManager(server);
-        Map<UUID, Timeout> timeouts = TIMEOUTS.computeIfAbsent(server, ignored -> new HashMap<>());
+        DisconnectTimeoutTracker timeouts = TIMEOUTS.computeIfAbsent(server, ignored -> new DisconnectTimeoutTracker());
         Set<UUID> trackedSessions = new HashSet<>();
 
         for (GameSessionManager.SessionView session : manager.getSessions()) {
@@ -51,11 +48,7 @@ public final class MineopolyDisconnectTimeouts {
             }
 
             trackedSessions.add(session.id());
-            Timeout timeout = timeouts.compute(session.id(), (ignored, existing) ->
-                    existing == null || !existing.playerId.equals(currentPlayerId)
-                            ? new Timeout(currentPlayerId) : existing);
-            timeout.elapsedTicks++;
-            if (timeout.elapsedTicks < DISCONNECT_TIMEOUT_TICKS) continue;
+            if (!timeouts.advance(session.id(), currentPlayerId)) continue;
 
             try {
                 GameSessionManager.SessionView updated = manager.skipDisconnectedTurnAutomatically(
@@ -64,15 +57,14 @@ public final class MineopolyDisconnectTimeouts {
                 broadcast(server, updated, "The disconnected player's turn timed out and was skipped. "
                         + "The game has resumed.");
             } catch (IllegalStateException exception) {
-                if (!timeout.blockedNoticeSent) {
+                if (timeouts.markBlockedNoticeSent(session.id(), currentPlayerId)) {
                     broadcast(server, session, "The disconnected player's turn reached its timeout, but an "
                             + "unresolved game action prevents skipping. Resolve the pending action to continue.");
-                    timeout.blockedNoticeSent = true;
                 }
             }
         }
 
-        timeouts.keySet().retainAll(trackedSessions);
+        timeouts.retainSessions(trackedSessions);
     }
 
     private static void broadcast(MinecraftServer server, GameSessionManager.SessionView session, String message) {
@@ -80,16 +72,6 @@ public final class MineopolyDisconnectTimeouts {
         for (UUID participantId : session.playerIds()) {
             var player = server.getPlayerList().getPlayer(participantId);
             if (player != null) player.sendSystemMessage(notice);
-        }
-    }
-
-    private static final class Timeout {
-        private final UUID playerId;
-        private int elapsedTicks;
-        private boolean blockedNoticeSent;
-
-        private Timeout(UUID playerId) {
-            this.playerId = playerId;
         }
     }
 }
