@@ -389,6 +389,11 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var turn = manager.playTurn(session.id(), playerId);
+                                        player.displayClientMessage(Component.literal("[ "
+                                                        + turn.diceRoll().firstDie() + " ]  +  [ "
+                                                        + turn.diceRoll().secondDie() + " ]  =  "
+                                                        + turn.diceRoll().total())
+                                                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), true);
                                         int finalTile = manager.getPosition(session.id(), playerId).orElseThrow();
                                         String tokenMessage = moveTokenToTile(source, player, finalTile);
                                         String debtMessage = manager.getPendingDebt(session.id())
