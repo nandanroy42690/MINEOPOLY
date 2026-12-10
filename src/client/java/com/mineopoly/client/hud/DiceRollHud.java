@@ -17,6 +17,7 @@ public final class DiceRollHud {
 	private static final int ANIMATION_TICKS = 24;
 	private static final int DIE_SIZE = 42;
 	private static final int GAP = 12;
+	private static final int PIP_RADIUS = 3;
 
 	private static int ticksRemaining;
 	private static int animationFrame;
@@ -66,8 +67,8 @@ public final class DiceRollHud {
 
 					graphics.fill(left - 12, top - 25, left + pairWidth + 12, top + DIE_SIZE + 34, 0xB0101420);
 					graphics.drawCenteredString(client.font, Component.literal("DICE ROLL"), centerX, top - 19, 0xFFFFD45C);
-				drawDie(graphics, client, left, top, shownFirst);
-				drawDie(graphics, client, left + DIE_SIZE + GAP, top, shownSecond);
+					drawDie(graphics, left, top, shownFirst);
+					drawDie(graphics, left + DIE_SIZE + GAP, top, shownSecond);
 					graphics.drawCenteredString(client.font, Component.literal("TOTAL  " + total), centerX, top + DIE_SIZE + 9, 0xFFFFFFFF);
 				}
 		);
@@ -77,9 +78,42 @@ public final class DiceRollHud {
 		return Math.floorMod(frame / 2 + offset, 6) + 1;
 	}
 
-	private static void drawDie(net.minecraft.client.gui.GuiGraphics graphics, Minecraft client, int x, int y, int value) {
-		graphics.fill(x, y, x + DIE_SIZE, y + DIE_SIZE, 0xFFFFF4D6);
-		graphics.fill(x + 2, y + 2, x + DIE_SIZE - 2, y + DIE_SIZE - 2, 0xFF312A25);
-		graphics.drawCenteredString(client.font, Component.literal(Integer.toString(value)), x + DIE_SIZE / 2, y + 12, 0xFFFFD45C);
+	private static void drawDie(net.minecraft.client.gui.GuiGraphics graphics, int x, int y, int value) {
+		graphics.fill(x + 1, y + 2, x + DIE_SIZE + 1, y + DIE_SIZE + 2, 0x90000000);
+		graphics.fill(x, y, x + DIE_SIZE, y + DIE_SIZE, 0xFFFFD45C);
+		graphics.fill(x + 2, y + 2, x + DIE_SIZE - 2, y + DIE_SIZE - 2, 0xFFFFF4D6);
+
+		int low = x + 10;
+		int middle = x + DIE_SIZE / 2;
+		int high = x + DIE_SIZE - 10;
+		int upper = y + 10;
+		int center = y + DIE_SIZE / 2;
+		int lower = y + DIE_SIZE - 10;
+
+		if (value % 2 == 1) {
+			drawPip(graphics, middle, center);
+		}
+		if (value >= 2) {
+			drawPip(graphics, low, upper);
+			drawPip(graphics, high, lower);
+		}
+		if (value >= 4) {
+			drawPip(graphics, high, upper);
+			drawPip(graphics, low, lower);
+		}
+		if (value == 6) {
+			drawPip(graphics, low, center);
+			drawPip(graphics, high, center);
+		}
+	}
+
+	private static void drawPip(net.minecraft.client.gui.GuiGraphics graphics, int centerX, int centerY) {
+		graphics.fill(
+				centerX - PIP_RADIUS,
+				centerY - PIP_RADIUS,
+				centerX + PIP_RADIUS + 1,
+				centerY + PIP_RADIUS + 1,
+				0xFF312A25
+		);
 	}
 }
