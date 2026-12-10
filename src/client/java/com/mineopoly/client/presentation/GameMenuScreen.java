@@ -17,6 +17,7 @@ public final class GameMenuScreen extends Screen {
             {"menu.mineopoly.scoreboard", "mineopoly game scoreboard"},
             {"menu.mineopoly.assets", "mineopoly game assets"},
             {"menu.mineopoly.leaderboard", "mineopoly game leaderboard"},
+            {"menu.mineopoly.board_guide", "@guide"},
             {"menu.mineopoly.roll", "mineopoly game roll"},
             {"menu.mineopoly.jail", "@jail"},
             {"menu.mineopoly.start", "mineopoly game start"},
@@ -49,6 +50,12 @@ public final class GameMenuScreen extends Screen {
             if ("@jail".equals(command)) {
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(new JailScreen());
+                }
+                return;
+            }
+            if ("@guide".equals(command)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(new BoardGuideScreen());
                 }
                 return;
             }
