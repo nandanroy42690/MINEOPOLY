@@ -2,6 +2,8 @@
   "key.categories.mineopoly.general": "MINEOPOLY",
   "key.mineopoly.open_minimap": "Open MINEOPOLY minimap",
   "key.mineopoly.open_game_menu": "Open MINEOPOLY game menu",
+  "hud.mineopoly.dice.title": "DICE ROLL",
+  "hud.mineopoly.dice.total": "TOTAL  %s",
   "menu.mineopoly.title": "MINEOPOLY Game Menu",
   "menu.mineopoly.subtitle": "Choose a game action",
   "menu.mineopoly.hint": "G: open menu  •  Esc: close",

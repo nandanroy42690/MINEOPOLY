@@ -71,10 +71,13 @@ public final class DiceRollHud {
 					int left = centerX - pairWidth / 2;
 
 					graphics.fill(left - 12, top - 25, left + pairWidth + 12, top + DIE_SIZE + 34, 0xB0101420);
-					graphics.drawCenteredString(client.font, Component.literal("DICE ROLL"), centerX, top - 19, 0xFFFFD45C);
+					graphics.drawCenteredString(client.font, Component.translatable("hud.mineopoly.dice.title"),
+							centerX, top - 19, 0xFFFFD45C);
 					drawDie(graphics, left, top, shownFirst);
 					drawDie(graphics, left + DIE_SIZE + GAP, top, shownSecond);
-					graphics.drawCenteredString(client.font, Component.literal("TOTAL  " + total), centerX, top + DIE_SIZE + 9, 0xFFFFFFFF);
+					graphics.drawCenteredString(client.font,
+							Component.translatable("hud.mineopoly.dice.total", total), centerX, top + DIE_SIZE + 9,
+							0xFFFFFFFF);
 				}
 		);
 	}
