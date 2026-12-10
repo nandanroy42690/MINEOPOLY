@@ -152,6 +152,33 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void automaticSkipAdvancesExpectedDisconnectedPlayerWithoutRolling() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+        sessions.pauseForDisconnect(host);
+
+        var resumed = sessions.skipDisconnectedTurnAutomatically(lobby.id(), host);
+
+        assertEquals(GameStatus.IN_PROGRESS, resumed.status());
+        assertEquals(guest, resumed.currentPlayerId());
+    }
+
+    @Test
+    void automaticSkipRejectsChangedTurn() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+        sessions.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> sessions.skipDisconnectedTurnAutomatically(lobby.id(), guest));
+
+        var resumed = sessions.skipDisconnectedTurnAutomatically(lobby.id(), host);
+        assertEquals(guest, resumed.currentPlayerId());
+    }
+
+    @Test
     void skipIsBlockedWhileAPropertyPurchaseIsPending() {
         var saved = new MineopolySavedData();
         var economy = new EconomyManager(players, saved);
@@ -166,7 +193,68 @@ class GameSessionManagerTest {
         manager.pauseForDisconnect(host);
 
         assertThrows(IllegalStateException.class,
-                () -> manager.skipDisconnectedTurn(lobby.id(), host));
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
+    }
+
+    @Test
+    void skipIsBlockedWhileAPropertyAuctionIsOpen() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        manager.auctionPendingProperty(lobby.id(), host);
+        manager.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
+    }
+
+    @Test
+    void skipIsBlockedWhileATradeOfferIsPending() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        ownership.purchaseProperty("plains_1", host);
+        var manager = new GameSessionManager(players, economy, ownership, saved);
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
+        manager.start(lobby.id(), host);
+        manager.offerTrade(lobby.id(), host, guest, "plains_1", 100);
+        manager.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
+    }
+
+    @Test
+    void skipIsBlockedWhileDebtIsPending() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        String propertyId = PropertyBoardMapping.create(board).getPropertyForTile(5).id();
+        ownership.purchaseProperty(propertyId, guest);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
+        seedSessionBalance(manager, lobby.id(), host, 0);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        manager.pauseForDisconnect(host);
+
+        assertTrue(manager.getPendingDebt(lobby.id()).isPresent());
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
     }
 
     @Test
