@@ -100,7 +100,8 @@ public class MINEOPOLYClient implements ClientModInitializer {
 							boardSize,
 						true,
 						GameStatusHud.playerMarkers(),
-						GameStatusHud.activeTurnUsername()
+						GameStatusHud.activeTurnUsername(),
+						GameStatusHud.propertyOwners()
 					);
 				}
 		);

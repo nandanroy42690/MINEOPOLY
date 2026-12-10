@@ -6,6 +6,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -26,6 +28,7 @@ public final class GameStatusHud {
     private static String tile;
     private static int ticksRemaining;
     private static List<MinimapRenderer.PlayerMarker> playerMarkers = List.of();
+    private static Map<Integer, Integer> propertyOwners = Map.of();
 
     private GameStatusHud() {
     }
@@ -42,6 +45,7 @@ public final class GameStatusHud {
             turn = "Turn: unavailable";
             tile = null;
             playerMarkers = List.of();
+            propertyOwners = Map.of();
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
@@ -52,6 +56,8 @@ public final class GameStatusHud {
                     tile = field;
                 } else if (field.startsWith("Pieces: ")) {
                     playerMarkers = parseMarkers(field.substring("Pieces: ".length()));
+                } else if (field.startsWith("Owned: ")) {
+                    propertyOwners = parsePropertyOwners(field.substring("Owned: ".length()));
                 }
             }
             ticksRemaining = VISIBLE_TICKS;
@@ -102,6 +108,25 @@ public final class GameStatusHud {
     public static String activeTurnUsername() {
         if (ticksRemaining <= 0 || turn == null || !turn.startsWith("Turn: ")) return null;
         return turn.substring("Turn: ".length());
+    }
+
+    public static Map<Integer, Integer> propertyOwners() {
+        return ticksRemaining > 0 ? propertyOwners : Map.of();
+    }
+
+    private static Map<Integer, Integer> parsePropertyOwners(String encoded) {
+        Map<Integer, Integer> owners = new HashMap<>();
+        for (String entry : encoded.split(",")) {
+            String[] parts = entry.split("@", -1);
+            if (parts.length != 2 || !parts[1].matches("(?i)[0-9a-f]{6}")) continue;
+            try {
+                int tile = Integer.parseInt(parts[0]);
+                if (tile >= 0 && tile < 44) owners.put(tile, 0xFF000000 | (int) Long.parseLong(parts[1], 16));
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed ownership entries in a stale HUD snapshot.
+            }
+        }
+        return Map.copyOf(owners);
     }
 
     private static List<MinimapRenderer.PlayerMarker> parseMarkers(String encoded) {

@@ -442,6 +442,10 @@ class GameSessionManagerTest {
         assertEquals(propertyId, manager.buyPendingProperty(lobby.id(), host).propertyId());
         assertTrue(manager.snapshots().get(0).ownerships().stream()
                 .anyMatch(asset -> asset.propertyId().equals(propertyId) && asset.ownerId().equals(host)));
+        int purchasedTile = PropertyBoardMapping.create(new BoardManager()).getAllMappings().entrySet()
+                .stream().filter(entry -> entry.getValue().id().equals(propertyId))
+                .map(java.util.Map.Entry::getKey).findFirst().orElseThrow();
+        assertEquals(host, manager.getOwnedPropertyOwnersByTile(lobby.id()).get(purchasedTile));
         UUID otherHost = UUID.randomUUID();
         UUID otherGuest = UUID.randomUUID();
         players.registerPlayer(otherHost, "Other host");
@@ -450,6 +454,7 @@ class GameSessionManagerTest {
         manager.join(otherSession.id(), otherGuest);
         assertTrue(manager.snapshots().stream().filter(snapshot -> snapshot.id().equals(otherSession.id()))
                 .findFirst().orElseThrow().ownerships().isEmpty());
+        assertTrue(manager.getOwnedPropertyOwnersByTile(otherSession.id()).isEmpty());
         assertEquals(MineopolyPlayer.STARTING_BALANCE - price, manager.getBalance(lobby.id(), host).orElseThrow());
         assertNull(manager.getPendingPurchase(lobby.id()));
     }

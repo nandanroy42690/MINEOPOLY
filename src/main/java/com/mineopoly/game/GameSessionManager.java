@@ -652,6 +652,16 @@ public final class GameSessionManager {
         return session.economy.getBalance(playerId);
     }
 
+    /** Returns public property ownership for a session, keyed by board tile index. */
+    public synchronized Map<Integer, UUID> getOwnedPropertyOwnersByTile(UUID sessionId) {
+        Session session = requireSession(sessionId);
+        Map<Integer, UUID> ownersByTile = new LinkedHashMap<>();
+        propertyMapping.getAllMappings().forEach((tileIndex, property) ->
+                session.ownership.getOwnership(property.id())
+                        .ifPresent(ownership -> ownersByTile.put(tileIndex, ownership.ownerId())));
+        return Collections.unmodifiableMap(ownersByTile);
+    }
+
     public synchronized List<SessionView> getSessions() {
         return sessions.values().stream().map(this::view).toList();
     }

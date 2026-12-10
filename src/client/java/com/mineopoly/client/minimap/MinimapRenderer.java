@@ -7,6 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import java.util.List;
+import java.util.Map;
 
 public final class MinimapRenderer {
 
@@ -271,7 +272,7 @@ public final class MinimapRenderer {
             boolean compact,
             List<PlayerMarker> playerMarkers
     ) {
-        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, null);
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, null, Map.of());
     }
 
     public static void renderBoard(
@@ -282,6 +283,19 @@ public final class MinimapRenderer {
             boolean compact,
             List<PlayerMarker> playerMarkers,
             String activeTurnUsername
+    ) {
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, activeTurnUsername, Map.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername,
+            Map<Integer, Integer> propertyOwners
     ) {
 
         int cornerSize = boardSize / 8;
@@ -321,7 +335,8 @@ public final class MinimapRenderer {
                     startY,
                     b - a,
                     cornerSize,
-                    i
+                    i,
+                    propertyOwners.get(i)
             );
         }
 
@@ -350,7 +365,8 @@ public final class MinimapRenderer {
                     startY + cornerSize + a,
                     cornerSize,
                     b - a,
-                    i
+                    i,
+                    propertyOwners.get(i)
             );
         }
 
@@ -379,7 +395,8 @@ public final class MinimapRenderer {
                     startY + boardSize - cornerSize,
                     b - a,
                     cornerSize,
-                    i
+                    i,
+                    propertyOwners.get(i)
             );
         }
 
@@ -408,7 +425,8 @@ public final class MinimapRenderer {
                     startY + boardSize - cornerSize - b,
                     cornerSize,
                     b - a,
-                    i
+                    i,
+                    propertyOwners.get(i)
             );
         }
 
@@ -486,7 +504,8 @@ public final class MinimapRenderer {
             int y,
             int width,
             int height,
-            int index
+            int index,
+            Integer ownerColor
     ) {
 
         int color = GROUP_COLORS[
@@ -514,6 +533,19 @@ public final class MinimapRenderer {
                 8,
                 cardColor
         );
+
+        if (ownerColor != null) {
+            int thickness = Math.max(1, Math.min(3, Math.min(width, height) / 4));
+            if (index >= 1 && index <= 10) {
+                graphics.fill(x, y + height - thickness, x + width, y + height, ownerColor);
+            } else if (index >= 12 && index <= 21) {
+                graphics.fill(x + thickness, y, x + thickness * 2, y + height, ownerColor);
+            } else if (index >= 23 && index <= 32) {
+                graphics.fill(x, y, x + width, y + thickness, ownerColor);
+            } else {
+                graphics.fill(x + width - thickness * 2, y, x + width - thickness, y + height, ownerColor);
+            }
+        }
     }
 
     // ==========================================

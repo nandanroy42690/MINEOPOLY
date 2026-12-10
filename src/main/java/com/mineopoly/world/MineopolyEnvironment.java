@@ -83,6 +83,20 @@ public final class MineopolyEnvironment {
             status.append(piece.username()).append('@').append(tile).append('@')
                     .append(String.format(java.util.Locale.ROOT, "%06X", piece.color().getRgb()));
         }
+        status.append(" | Owned: ");
+        first = true;
+        for (var ownership : gameOwnedTiles(session.id(), server).entrySet()) {
+            var owner = players.getPlayer(ownership.getValue());
+            if (owner.isEmpty()) continue;
+            if (!first) status.append(',');
+            first = false;
+            status.append(ownership.getKey()).append('@')
+                    .append(String.format(java.util.Locale.ROOT, "%06X", owner.get().color().getRgb()));
+        }
+    }
+
+    private static java.util.Map<Integer, UUID> gameOwnedTiles(UUID sessionId, MinecraftServer server) {
+        return MineopolyServer.getGameSessionManager(server).getOwnedPropertyOwnersByTile(sessionId);
     }
 
     private static void enforceEnvironment(ServerLevel level) {
