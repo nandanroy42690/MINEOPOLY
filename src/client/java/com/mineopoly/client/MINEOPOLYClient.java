@@ -1,6 +1,7 @@
 
 package com.mineopoly.client;
 
+import com.mineopoly.client.hud.DiceRollHud;
 import com.mineopoly.client.minimap.MinimapRenderer;
 import com.mineopoly.client.minimap.MinimapScreen;
 import com.mineopoly.client.screen.GameMenuScreen;
@@ -26,6 +27,7 @@ public class MINEOPOLYClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		DiceRollHud.register();
 
 		// Register key category
 		KeyMapping.Category category =
