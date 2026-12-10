@@ -99,6 +99,11 @@ public final class GameStatusHud {
         return ticksRemaining > 0 ? playerMarkers : List.of();
     }
 
+    public static String activeTurnUsername() {
+        if (ticksRemaining <= 0 || turn == null || !turn.startsWith("Turn: ")) return null;
+        return turn.substring("Turn: ".length());
+    }
+
     private static List<MinimapRenderer.PlayerMarker> parseMarkers(String encoded) {
         List<MinimapRenderer.PlayerMarker> markers = new ArrayList<>();
         for (String entry : encoded.split(",")) {

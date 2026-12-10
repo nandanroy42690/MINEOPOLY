@@ -271,6 +271,18 @@ public final class MinimapRenderer {
             boolean compact,
             List<PlayerMarker> playerMarkers
     ) {
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, null);
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername
+    ) {
 
         int cornerSize = boardSize / 8;
 
@@ -412,11 +424,11 @@ public final class MinimapRenderer {
                 availableSpace,
                 compact
         );
-        drawPlayerMarkers(graphics, startX, startY, boardSize, playerMarkers);
+        drawPlayerMarkers(graphics, startX, startY, boardSize, playerMarkers, activeTurnUsername);
     }
 
     private static void drawPlayerMarkers(GuiGraphics graphics, int x, int y, int size,
-                                          List<PlayerMarker> markers) {
+                                          List<PlayerMarker> markers, String activeTurnUsername) {
         int dotSize = size < 220 ? 5 : 8;
         for (int i = 0; i < markers.size(); i++) {
             PlayerMarker marker = markers.get(i);
@@ -429,6 +441,12 @@ public final class MinimapRenderer {
                     * ((sameTileBefore + 1) / 2) * (dotSize + 1);
             int left = center[0] - dotSize / 2 + offset;
             int top = center[1] - dotSize / 2;
+            boolean active = activeTurnUsername != null
+                    && marker.username().equalsIgnoreCase(activeTurnUsername);
+            if (active) {
+                graphics.fill(left - 3, top - 3, left + dotSize + 3, top + dotSize + 3, 0xFFFFD45C);
+                graphics.fill(left - 2, top - 2, left + dotSize + 2, top + dotSize + 2, 0xFF172131);
+            }
             graphics.fill(left - 1, top - 1, left + dotSize + 1, top + dotSize + 1, 0xFF101722);
             graphics.fill(left, top, left + dotSize, top + dotSize, marker.color());
         }

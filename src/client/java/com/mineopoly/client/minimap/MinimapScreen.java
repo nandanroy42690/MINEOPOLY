@@ -52,7 +52,8 @@ public class MinimapScreen extends Screen {
                 startY,
                 boardSize,
                 false,
-                GameStatusHud.playerMarkers()
+                GameStatusHud.playerMarkers(),
+                GameStatusHud.activeTurnUsername()
         );
     }
 
