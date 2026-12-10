@@ -54,7 +54,7 @@ public final class MineopolyPlayerEvents {
                                         if (participant != null) participant.sendSystemMessage(notice);
                                     }
                                 }
-                                sendSessionSnapshot(minecraftPlayer, session,
+                                broadcastSessionSnapshot(server, session,
                                         MineopolyServer.getPlayerManager(server),
                                         MineopolyServer.getGameSessionManager(server));
                             });
@@ -79,12 +79,15 @@ public final class MineopolyPlayerEvents {
                             var participant = server.getPlayerList().getPlayer(participantId);
                             if (participant != null) participant.sendSystemMessage(notice);
                         }
+                        broadcastSessionSnapshot(server, session,
+                                MineopolyServer.getPlayerManager(server),
+                                MineopolyServer.getGameSessionManager(server));
                     });
         });
     }
 
-    private static void sendSessionSnapshot(
-            net.minecraft.server.level.ServerPlayer recipient,
+    private static void broadcastSessionSnapshot(
+            net.minecraft.server.MinecraftServer server,
             GameSessionManager.SessionView session,
             MineopolyPlayerManager players,
             GameSessionManager sessions
@@ -103,9 +106,9 @@ public final class MineopolyPlayerEvents {
                         + " (use /mineopoly game buy or auction)").orElse("")
                 + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
                         + " for " + offer.price() + " coins").orElse("");
-        recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(summary)
+        var lines = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        lines.add(net.minecraft.network.chat.Component.literal(summary)
                 .withStyle(net.minecraft.ChatFormatting.GOLD));
-
         for (var playerId : session.playerIds()) {
             String name = players.getPlayer(playerId)
                     .map(player -> player.username() + " [" + player.color().name() + "]")
@@ -116,7 +119,15 @@ public final class MineopolyPlayerEvents {
                     + (position == null ? "" : " | tile: " + (position + 1)
                             + " (" + BoardTileLabel.forIndex(position) + ")")
                     + (playerId.equals(session.currentPlayerId()) ? "  < TURN" : "");
-            recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(row));
+            lines.add(net.minecraft.network.chat.Component.literal(row));
+        }
+
+        var recipients = new java.util.LinkedHashSet<java.util.UUID>();
+        recipients.addAll(session.playerIds());
+        recipients.addAll(session.spectatorIds());
+        for (var recipientId : recipients) {
+            var recipient = server.getPlayerList().getPlayer(recipientId);
+            if (recipient != null) lines.forEach(recipient::sendSystemMessage);
         }
     }
 }
