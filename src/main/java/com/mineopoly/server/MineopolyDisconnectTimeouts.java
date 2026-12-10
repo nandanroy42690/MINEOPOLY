@@ -2,6 +2,7 @@ package com.mineopoly.server;
 
 import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.game.GameStatus;
+import com.mineopoly.board.BoardTileLabel;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -69,9 +70,44 @@ public final class MineopolyDisconnectTimeouts {
 
     private static void broadcast(MinecraftServer server, GameSessionManager.SessionView session, String message) {
         Component notice = Component.literal(message);
+        GameSessionManager manager = MineopolyServer.getGameSessionManager(server);
+        var players = MineopolyServer.getPlayerManager(server);
+        String heading = "MINEOPOLY | " + session.status()
+                + (session.currentPlayerId() == null ? "" : " | turn: "
+                        + players.getPlayer(session.currentPlayerId()).map(player -> player.username())
+                                .orElse(session.currentPlayerId().toString()))
+                + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()).orElse("")
+                + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
+                        + " for $" + offer.price()).orElse("")
+                + manager.getAuctions(session.id()).stream()
+                        .filter(auction -> auction.status()
+                                == com.mineopoly.property.PropertyAuctionManager.Status.OPEN)
+                        .map(auction -> " | auction: " + auction.propertyId() + " high bid $"
+                                + auction.highBid()).collect(java.util.stream.Collectors.joining());
+        Component snapshotHeading = Component.literal(heading);
         for (UUID participantId : session.playerIds()) {
             var player = server.getPlayerList().getPlayer(participantId);
-            if (player != null) player.sendSystemMessage(notice);
+            if (player != null) sendSnapshot(player, notice, snapshotHeading, session, manager, players);
+        }
+        for (UUID spectatorId : session.spectatorIds()) {
+            var player = server.getPlayerList().getPlayer(spectatorId);
+            if (player != null) sendSnapshot(player, notice, snapshotHeading, session, manager, players);
+        }
+    }
+
+    private static void sendSnapshot(net.minecraft.server.level.ServerPlayer recipient, Component notice,
+            Component heading, GameSessionManager.SessionView session, GameSessionManager manager,
+            com.mineopoly.player.MineopolyPlayerManager players) {
+        recipient.sendSystemMessage(notice);
+        recipient.sendSystemMessage(heading);
+        for (UUID playerId : session.playerIds()) {
+            String name = players.getPlayer(playerId).map(player -> player.username()).orElse(playerId.toString());
+            Integer position = session.playerPositions().get(playerId);
+            String row = name + " | balance: $" + manager.getBalance(session.id(), playerId).orElse(0)
+                    + (position == null ? "" : " | tile: " + (position + 1)
+                            + " (" + BoardTileLabel.forIndex(position) + ")")
+                    + (playerId.equals(session.currentPlayerId()) ? "  < TURN" : "");
+            recipient.sendSystemMessage(Component.literal(row));
         }
     }
 }
