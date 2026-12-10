@@ -197,6 +197,43 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void skipIsBlockedWhileAPropertyAuctionIsOpen() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        manager.auctionPendingProperty(lobby.id(), host);
+        manager.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
+    }
+
+    @Test
+    void skipIsBlockedWhileATradeOfferIsPending() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        ownership.purchaseProperty("plains_1", host);
+        var manager = new GameSessionManager(players, economy, ownership, saved);
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
+        manager.start(lobby.id(), host);
+        manager.offerTrade(lobby.id(), host, guest, "plains_1", 100);
+        manager.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
+    }
+
+    @Test
     void skipRequiresHostAndPausedSession() {
         var lobby = sessions.create(host);
         sessions.join(lobby.id(), guest);
