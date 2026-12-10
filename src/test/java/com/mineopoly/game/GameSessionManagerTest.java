@@ -152,6 +152,33 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void automaticSkipAdvancesExpectedDisconnectedPlayerWithoutRolling() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+        sessions.pauseForDisconnect(host);
+
+        var resumed = sessions.skipDisconnectedTurnAutomatically(lobby.id(), host);
+
+        assertEquals(GameStatus.IN_PROGRESS, resumed.status());
+        assertEquals(guest, resumed.currentPlayerId());
+    }
+
+    @Test
+    void automaticSkipRejectsChangedTurn() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+        sessions.pauseForDisconnect(host);
+
+        assertThrows(IllegalStateException.class,
+                () -> sessions.skipDisconnectedTurnAutomatically(lobby.id(), guest));
+
+        var resumed = sessions.skipDisconnectedTurnAutomatically(lobby.id(), host);
+        assertEquals(guest, resumed.currentPlayerId());
+    }
+
+    @Test
     void skipIsBlockedWhileAPropertyPurchaseIsPending() {
         var saved = new MineopolySavedData();
         var economy = new EconomyManager(players, saved);
@@ -166,7 +193,7 @@ class GameSessionManagerTest {
         manager.pauseForDisconnect(host);
 
         assertThrows(IllegalStateException.class,
-                () -> manager.skipDisconnectedTurn(lobby.id(), host));
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
     }
 
     @Test
