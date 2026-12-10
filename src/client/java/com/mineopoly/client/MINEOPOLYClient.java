@@ -6,6 +6,7 @@ import com.mineopoly.client.hud.GameStatusHud;
 import com.mineopoly.client.minimap.MinimapRenderer;
 import com.mineopoly.client.minimap.MinimapScreen;
 import com.mineopoly.client.screen.GameMenuScreen;
+import com.mineopoly.world.MineopolyDimension;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -73,6 +74,7 @@ public class MINEOPOLYClient implements ClientModInitializer {
 					// Only show during normal gameplay
 					if (client.player == null ||
 							client.level == null ||
+							!client.level.dimension().equals(MineopolyDimension.KEY) ||
 							client.screen != null) {
 						return;
 					}
@@ -132,6 +134,11 @@ public class MINEOPOLYClient implements ClientModInitializer {
 					// Compact -> Expanded
 					client.setScreen(new MinimapScreen());
 				}
+			}
+
+			if (client.screen instanceof MinimapScreen && (client.level == null
+					|| !client.level.dimension().equals(MineopolyDimension.KEY))) {
+				client.setScreen(null);
 			}
 		});
 	}

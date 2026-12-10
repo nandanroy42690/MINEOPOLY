@@ -1,6 +1,7 @@
 package com.mineopoly.client.hud;
 
 import com.mineopoly.client.minimap.MinimapRenderer;
+import com.mineopoly.world.MineopolyDimension;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -73,7 +74,8 @@ public final class GameStatusHud {
                 (graphics, deltaTracker) -> {
                     Minecraft client = Minecraft.getInstance();
                     if (ticksRemaining <= 0 || balance == null || client.player == null
-                            || client.level == null || client.screen != null) return;
+                            || client.level == null || !client.level.dimension().equals(MineopolyDimension.KEY)
+                            || client.screen != null) return;
 
                     int x = 8;
                     int y = 8;
@@ -117,7 +119,23 @@ public final class GameStatusHud {
 
     /** Called from the client tick hook to expire stale server snapshots. */
     public static void tick() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || !client.level.dimension().equals(MineopolyDimension.KEY)) {
+            clearSnapshot();
+            return;
+        }
         if (ticksRemaining > 0) ticksRemaining--;
+    }
+
+    private static void clearSnapshot() {
+        balance = null;
+        status = null;
+        turn = null;
+        tile = null;
+        action = null;
+        ticksRemaining = 0;
+        playerMarkers = List.of();
+        propertyOwners = Map.of();
     }
 
     public static List<MinimapRenderer.PlayerMarker> playerMarkers() {
