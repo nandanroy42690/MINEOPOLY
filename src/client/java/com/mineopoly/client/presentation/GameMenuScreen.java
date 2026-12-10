@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 public final class GameMenuScreen extends Screen {
 
     private static final int PANEL_WIDTH = 280;
-    private static final int PANEL_HEIGHT = 216;
+    private static final int PANEL_HEIGHT = 242;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 6;
     private static final String[][] ACTIONS = {
@@ -18,6 +18,7 @@ public final class GameMenuScreen extends Screen {
             {"menu.mineopoly.assets", "mineopoly game assets"},
             {"menu.mineopoly.leaderboard", "mineopoly game leaderboard"},
             {"menu.mineopoly.roll", "mineopoly game roll"},
+            {"menu.mineopoly.jail", "@jail"},
             {"menu.mineopoly.start", "mineopoly game start"},
             {"menu.mineopoly.pause", "mineopoly game pause"},
             {"menu.mineopoly.resume", "mineopoly game resume"}
@@ -45,6 +46,12 @@ public final class GameMenuScreen extends Screen {
 
     private void addCommandButton(String labelKey, String command, int x, int y, int width) {
         this.addRenderableWidget(Button.builder(Component.translatable(labelKey), button -> {
+            if ("@jail".equals(command)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(new JailScreen());
+                }
+                return;
+            }
             if (this.minecraft != null && this.minecraft.player != null
                     && this.minecraft.player.connection != null) {
                 this.minecraft.player.connection.sendCommand(command);
