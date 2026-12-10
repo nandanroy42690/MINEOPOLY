@@ -936,13 +936,60 @@ public final class MineopolyGameCommands {
             GameSessionManager.SessionView session,
             Component message
     ) {
-        for (UUID participantId : session.playerIds()) {
+        var latest = manager(source).get(session.id()).orElse(session);
+        for (UUID participantId : latest.playerIds()) {
             var participant = source.getServer().getPlayerList().getPlayer(participantId);
             if (participant != null) participant.sendSystemMessage(message);
         }
-        for (UUID spectatorId : session.spectatorIds()) {
+        for (UUID spectatorId : latest.spectatorIds()) {
             var spectator = source.getServer().getPlayerList().getPlayer(spectatorId);
             if (spectator != null) spectator.sendSystemMessage(message);
+        }
+
+        broadcastSessionSnapshot(source, latest);
+    }
+
+    /** Sends a fresh compact score snapshot after a session event to all online members. */
+    private static void broadcastSessionSnapshot(
+            net.minecraft.commands.CommandSourceStack source,
+            GameSessionManager.SessionView session
+    ) {
+        var sessions = manager(source);
+        var players = MineopolyServer.getPlayerManager(source.getServer());
+        Component heading = Component.literal("MINEOPOLY | " + session.status()
+                + (session.currentPlayerId() == null ? "" : " | turn: "
+                        + playerLabel(players, session.currentPlayerId()))
+                + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()
+                        + " (/mineopoly game buy or auction)").orElse("")
+                + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
+                        + " for $" + offer.price()).orElse("")).withStyle(ChatFormatting.GOLD);
+
+        for (UUID participantId : session.playerIds()) {
+            var participant = source.getServer().getPlayerList().getPlayer(participantId);
+            if (participant != null) sendScoreSnapshot(participant, heading, session, sessions, players);
+        }
+        for (UUID spectatorId : session.spectatorIds()) {
+            var spectator = source.getServer().getPlayerList().getPlayer(spectatorId);
+            if (spectator != null) sendScoreSnapshot(spectator, heading, session, sessions, players);
+        }
+    }
+
+    private static void sendScoreSnapshot(
+            net.minecraft.server.level.ServerPlayer recipient,
+            Component heading,
+            GameSessionManager.SessionView session,
+            GameSessionManager sessions,
+            com.mineopoly.player.MineopolyPlayerManager players
+    ) {
+        recipient.sendSystemMessage(heading);
+        for (UUID playerId : session.playerIds()) {
+            Integer position = session.playerPositions().get(playerId);
+            String row = playerLabel(players, playerId) + " | balance: $"
+                    + sessions.getBalance(session.id(), playerId).orElse(0)
+                    + (position == null ? "" : " | tile: " + (position + 1)
+                            + " (" + com.mineopoly.board.BoardTileLabel.forIndex(position) + ")")
+                    + (playerId.equals(session.currentPlayerId()) ? "  < TURN" : "");
+            recipient.sendSystemMessage(Component.literal(row));
         }
     }
 
