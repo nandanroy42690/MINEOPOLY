@@ -1,6 +1,8 @@
 package com.mineopoly.server;
 
 import com.mineopoly.MINEOPOLY;
+import com.mineopoly.board.BoardTileLabel;
+import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -43,16 +45,18 @@ public final class MineopolyPlayerEvents {
 
                     MineopolyServer.getGameSessionManager(server)
                             .getForPlayer(minecraftPlayer.getUUID())
-                            .filter(session -> session.status() == com.mineopoly.game.GameStatus.PAUSED)
                             .ifPresent(session -> {
-                                var notice = net.minecraft.network.chat.Component.literal(
-                                        reconnectNotice(minecraftPlayer.getName().getString()));
-                                for (var participantId : session.playerIds()) {
-                                    var participant = server.getPlayerList().getPlayer(participantId);
-                                    if (participant != null) {
-                                        participant.sendSystemMessage(notice);
+                                if (session.status() == com.mineopoly.game.GameStatus.PAUSED) {
+                                    var notice = net.minecraft.network.chat.Component.literal(
+                                            reconnectNotice(minecraftPlayer.getName().getString()));
+                                    for (var participantId : session.playerIds()) {
+                                        var participant = server.getPlayerList().getPlayer(participantId);
+                                        if (participant != null) participant.sendSystemMessage(notice);
                                     }
                                 }
+                                sendSessionSnapshot(minecraftPlayer, session,
+                                        MineopolyServer.getPlayerManager(server),
+                                        MineopolyServer.getGameSessionManager(server));
                             });
 
                     MINEOPOLY.LOGGER.info(
@@ -77,5 +81,42 @@ public final class MineopolyPlayerEvents {
                         }
                     });
         });
+    }
+
+    private static void sendSessionSnapshot(
+            net.minecraft.server.level.ServerPlayer recipient,
+            GameSessionManager.SessionView session,
+            MineopolyPlayerManager players,
+            GameSessionManager sessions
+    ) {
+        String participants = session.playerIds().stream()
+                .map(id -> players.getPlayer(id)
+                        .map(player -> player.username() + " (" + player.color().name() + ")")
+                        .orElse(id.toString()))
+                .collect(java.util.stream.Collectors.joining(", "));
+        String summary = "MINEOPOLY reconnect snapshot | game " + session.id()
+                + " | " + session.status() + " | players: " + participants
+                + (session.currentPlayerId() == null ? "" : " | current turn: "
+                        + players.getPlayer(session.currentPlayerId())
+                                .map(MineopolyPlayer::username).orElse(session.currentPlayerId().toString()))
+                + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()
+                        + " (use /mineopoly game buy or auction)").orElse("")
+                + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
+                        + " for " + offer.price() + " coins").orElse("");
+        recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(summary)
+                .withStyle(net.minecraft.ChatFormatting.GOLD));
+
+        for (var playerId : session.playerIds()) {
+            String name = players.getPlayer(playerId)
+                    .map(player -> player.username() + " [" + player.color().name() + "]")
+                    .orElse(playerId.toString());
+            Integer position = session.playerPositions().get(playerId);
+            String row = name + " | balance: $"
+                    + sessions.getBalance(session.id(), playerId).orElse(0)
+                    + (position == null ? "" : " | tile: " + (position + 1)
+                            + " (" + BoardTileLabel.forIndex(position) + ")")
+                    + (playerId.equals(session.currentPlayerId()) ? "  < TURN" : "");
+            recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(row));
+        }
     }
 }
