@@ -21,9 +21,9 @@ public final class MineopolyPlayerEvents {
                 + "if no game action is pending.";
     }
 
-    static String reconnectNotice(String playerName) {
-        return playerName + " reconnected. MINEOPOLY game remains paused; host can resume with "
-                + "/mineopoly game resume.";
+    static String reconnectNotice(String playerName, boolean gamePaused) {
+        return playerName + " reconnected."
+                + (gamePaused ? " MINEOPOLY game remains paused; host can resume with /mineopoly game resume." : "");
     }
 
     public static void registerEvents() {
@@ -46,13 +46,15 @@ public final class MineopolyPlayerEvents {
                     MineopolyServer.getGameSessionManager(server)
                             .getForPlayer(minecraftPlayer.getUUID())
                             .ifPresent(session -> {
-                                if (session.status() == com.mineopoly.game.GameStatus.PAUSED) {
-                                    var notice = net.minecraft.network.chat.Component.literal(
-                                            reconnectNotice(minecraftPlayer.getName().getString()));
-                                    for (var participantId : session.playerIds()) {
-                                        var participant = server.getPlayerList().getPlayer(participantId);
-                                        if (participant != null) participant.sendSystemMessage(notice);
-                                    }
+                                var notice = net.minecraft.network.chat.Component.literal(reconnectNotice(
+                                        minecraftPlayer.getName().getString(),
+                                        session.status() == com.mineopoly.game.GameStatus.PAUSED));
+                                var recipients = new java.util.LinkedHashSet<java.util.UUID>();
+                                recipients.addAll(session.playerIds());
+                                recipients.addAll(session.spectatorIds());
+                                for (var recipientId : recipients) {
+                                    var recipient = server.getPlayerList().getPlayer(recipientId);
+                                    if (recipient != null) recipient.sendSystemMessage(notice);
                                 }
                                 broadcastSessionSnapshot(server, session,
                                         MineopolyServer.getPlayerManager(server),
@@ -75,9 +77,12 @@ public final class MineopolyPlayerEvents {
                     .ifPresent(session -> {
                         var notice = net.minecraft.network.chat.Component.literal(
                                 disconnectNotice(disconnected.getName().getString()));
-                        for (var participantId : session.playerIds()) {
-                            var participant = server.getPlayerList().getPlayer(participantId);
-                            if (participant != null) participant.sendSystemMessage(notice);
+                        var recipients = new java.util.LinkedHashSet<java.util.UUID>();
+                        recipients.addAll(session.playerIds());
+                        recipients.addAll(session.spectatorIds());
+                        for (var recipientId : recipients) {
+                            var recipient = server.getPlayerList().getPlayer(recipientId);
+                            if (recipient != null) recipient.sendSystemMessage(notice);
                         }
                         broadcastSessionSnapshot(server, session,
                                 MineopolyServer.getPlayerManager(server),
