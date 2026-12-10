@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,11 +46,25 @@ public final class MineopolyLandscapeGenerator {
         for (LandmarkBlock landmark : features) {
             var current = level.getBlockState(landmark.position());
             if (!current.isAir() && !current.is(landmark.block())
+                    && !isReplaceableVegetation(current)
                     && !(landmark.position().getY() == y && isTerrainSurface(current.getBlock()))) {
                 throw new IllegalStateException("Landscape gateway would overwrite "
                         + current.getBlock() + " at " + landmark.position());
             }
         }
+    }
+
+    /** Natural ground vegetation can occupy planned gateway headroom after chunk decoration. */
+    static boolean isReplaceableVegetation(BlockState state) {
+        return state.is(Blocks.DANDELION) || state.is(Blocks.POPPY) || state.is(Blocks.BLUE_ORCHID)
+                || state.is(Blocks.ALLIUM) || state.is(Blocks.AZURE_BLUET)
+                || state.is(Blocks.RED_TULIP) || state.is(Blocks.ORANGE_TULIP)
+                || state.is(Blocks.WHITE_TULIP) || state.is(Blocks.PINK_TULIP)
+                || state.is(Blocks.OXEYE_DAISY) || state.is(Blocks.CORNFLOWER)
+                || state.is(Blocks.LILY_OF_THE_VALLEY) || state.is(Blocks.TORCHFLOWER)
+                || state.is(Blocks.SHORT_GRASS) || state.is(Blocks.TALL_GRASS)
+                || state.is(Blocks.FERN) || state.is(Blocks.LARGE_FERN)
+                || state.is(Blocks.SNOW);
     }
 
     private static boolean isTerrainSurface(Block block) {

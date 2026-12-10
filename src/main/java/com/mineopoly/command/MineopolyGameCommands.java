@@ -37,8 +37,12 @@ public final class MineopolyGameCommands {
     ) {
         var source = context.getSource();
         try {
+            ServerLevel boardLevel = MineopolyDimension.getLevel(source.getServer());
+            if (boardLevel == null) {
+                throw new IllegalStateException("The MINEOPOLY dimension is not loaded.");
+            }
             var result = MineopolyWorldManager.generateBoard(
-                    source.getLevel(),
+                    boardLevel,
                     MineopolyServer.getSavedData(source.getServer()),
                     originX,
                     originZ);
@@ -61,7 +65,12 @@ public final class MineopolyGameCommands {
     private static int generateBoardAtConfiguredOrigin(
             com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
     ) {
-        var generator = context.getSource().getLevel().getChunkSource().getGenerator();
+        ServerLevel boardLevel = MineopolyDimension.getLevel(context.getSource().getServer());
+        if (boardLevel == null) {
+            context.getSource().sendFailure(Component.literal("The MINEOPOLY dimension is not loaded."));
+            return 0;
+        }
+        var generator = boardLevel.getChunkSource().getGenerator();
         if (generator instanceof com.mineopoly.world.MineopolyChunkGenerator mineopolyGenerator) {
             return generateBoard(context, mineopolyGenerator.layoutOriginX(), mineopolyGenerator.layoutOriginZ());
         }
@@ -82,8 +91,8 @@ public final class MineopolyGameCommands {
                                     );
                                     return 1;
                                 })
-                                .then(Commands.literal("generate").requires(source -> source.getPlayer() != null
-                                        && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
+                                .then(Commands.literal("generate").requires(
+                                        Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                                         .executes(MineopolyGameCommands::generateBoardAtConfiguredOrigin)
                                         .then(Commands.argument("originX", IntegerArgumentType.integer())
                                                 .then(Commands.argument("originZ", IntegerArgumentType.integer())
@@ -106,12 +115,15 @@ public final class MineopolyGameCommands {
                                     return 1;
                                 }))
                                 .then(Commands.literal("reset").then(Commands.literal("confirm")
-                                        .requires(source -> source.getPlayer() != null
-                                                && source.getServer().getPlayerList().isOp(source.getPlayer().nameAndId()))
+                                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                                         .executes(context -> {
                                             var source = context.getSource();
                                             try {
-                                                int removed = MineopolyWorldManager.resetBoard(source.getLevel(),
+                                                ServerLevel boardLevel = MineopolyDimension.getLevel(source.getServer());
+                                                if (boardLevel == null) {
+                                                    throw new IllegalStateException("The MINEOPOLY dimension is not loaded.");
+                                                }
+                                                int removed = MineopolyWorldManager.resetBoard(boardLevel,
                                                         MineopolyServer.getSavedData(source.getServer()));
                                                 source.sendSuccess(() -> Component.literal("Removed " + removed
                                                         + " generated board blocks and cleared its saved location."), true);

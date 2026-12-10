@@ -53,6 +53,15 @@ class MineopolyLandscapeGeneratorTest {
     }
 
     @Test
+    void gatewayPreflightMayReplaceNaturalVegetationButNotPlayerStructures() {
+        assertTrue(MineopolyLandscapeGenerator.isReplaceableVegetation(Blocks.DANDELION.defaultBlockState()));
+        assertTrue(MineopolyLandscapeGenerator.isReplaceableVegetation(Blocks.SHORT_GRASS.defaultBlockState()));
+        assertTrue(MineopolyLandscapeGenerator.isReplaceableVegetation(Blocks.SNOW.defaultBlockState()));
+        assertFalse(MineopolyLandscapeGenerator.isReplaceableVegetation(Blocks.CHEST.defaultBlockState()));
+        assertFalse(MineopolyLandscapeGenerator.isReplaceableVegetation(Blocks.STONE.defaultBlockState()));
+    }
+
+    @Test
     void districtDecorationsAreDeterministicAndOutsideBoardAndRoads() {
         var first = MineopolyLandscapeGenerator.plantBlocks(0, 0);
         var second = MineopolyLandscapeGenerator.plantBlocks(0, 0);
