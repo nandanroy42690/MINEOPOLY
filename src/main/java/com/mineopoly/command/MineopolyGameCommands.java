@@ -469,8 +469,10 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var property = manager.buyPendingProperty(session.id(), playerId);
+                                        String buyer = playerLabel(
+                                                MineopolyServer.getPlayerManager(source.getServer()), playerId);
                                         broadcastToSession(source, session, Component.literal("Purchased "
-                                                + property.propertyId() + " for " + playerId + "."));
+                                                + property.propertyId() + " by " + buyer + "."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -831,7 +833,9 @@ public final class MineopolyGameCommands {
             var offer = manager.offerTrade(session.id(), sellerId, buyerId,
                     StringArgumentType.getString(context, "property"),
                     IntegerArgumentType.getInteger(context, "price"));
-            broadcastToSession(source, session, Component.literal("Trade offer sent to " + buyerId
+            var players = MineopolyServer.getPlayerManager(source.getServer());
+            broadcastToSession(source, session, Component.literal("Trade offer from "
+                    + playerLabel(players, sellerId) + " to " + playerLabel(players, buyerId)
                     + ": " + offer.propertyId() + " for " + offer.price()
                     + " coins. They can /mineopoly game accepttrade or declinetrade."));
             return 1;
