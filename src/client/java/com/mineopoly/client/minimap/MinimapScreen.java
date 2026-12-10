@@ -1,6 +1,8 @@
 
 package com.mineopoly.client.minimap;
 
+import com.mineopoly.client.hud.GameStatusHud;
+
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -48,7 +50,9 @@ public class MinimapScreen extends Screen {
                 graphics,
                 startX,
                 startY,
-                boardSize
+                boardSize,
+                false,
+                GameStatusHud.playerMarkers()
         );
     }
 

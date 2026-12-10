@@ -1,7 +1,11 @@
 package com.mineopoly.client.hud;
 
+import com.mineopoly.client.minimap.MinimapRenderer;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.List;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -21,6 +25,7 @@ public final class GameStatusHud {
     private static String turn;
     private static String tile;
     private static int ticksRemaining;
+    private static List<MinimapRenderer.PlayerMarker> playerMarkers = List.of();
 
     private GameStatusHud() {
     }
@@ -36,6 +41,7 @@ public final class GameStatusHud {
             status = "Game: unavailable";
             turn = "Turn: unavailable";
             tile = null;
+            playerMarkers = List.of();
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
@@ -44,6 +50,8 @@ public final class GameStatusHud {
                     turn = field;
                 } else if (field.startsWith("Tile: ")) {
                     tile = field;
+                } else if (field.startsWith("Pieces: ")) {
+                    playerMarkers = parseMarkers(field.substring("Pieces: ".length()));
                 }
             }
             ticksRemaining = VISIBLE_TICKS;
@@ -85,5 +93,27 @@ public final class GameStatusHud {
     /** Called from the client tick hook to expire stale server snapshots. */
     public static void tick() {
         if (ticksRemaining > 0) ticksRemaining--;
+    }
+
+    public static List<MinimapRenderer.PlayerMarker> playerMarkers() {
+        return ticksRemaining > 0 ? playerMarkers : List.of();
+    }
+
+    private static List<MinimapRenderer.PlayerMarker> parseMarkers(String encoded) {
+        List<MinimapRenderer.PlayerMarker> markers = new ArrayList<>();
+        for (String entry : encoded.split(",")) {
+            String[] parts = entry.split("@", -1);
+            if (parts.length != 3 || parts[0].isBlank()) continue;
+            try {
+                int tile = Integer.parseInt(parts[1]);
+                int color = (int) Long.parseLong(parts[2], 16);
+                if (tile >= 0 && tile < 44 && parts[2].matches("(?i)[0-9a-f]{6}")) {
+                    markers.add(new MinimapRenderer.PlayerMarker(parts[0], tile, 0xFF000000 | color));
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed or stale server marker entries.
+            }
+        }
+        return List.copyOf(markers);
     }
 }

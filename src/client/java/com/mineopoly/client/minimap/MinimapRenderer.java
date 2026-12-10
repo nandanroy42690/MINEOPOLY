@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import java.util.List;
 
 public final class MinimapRenderer {
 
@@ -259,6 +260,18 @@ public final class MinimapRenderer {
             boolean compact
     ) {
 
+        renderBoard(graphics, startX, startY, boardSize, compact, List.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers
+    ) {
+
         int cornerSize = boardSize / 8;
 
         int availableSpace =
@@ -399,7 +412,51 @@ public final class MinimapRenderer {
                 availableSpace,
                 compact
         );
+        drawPlayerMarkers(graphics, startX, startY, boardSize, playerMarkers);
     }
+
+    private static void drawPlayerMarkers(GuiGraphics graphics, int x, int y, int size,
+                                          List<PlayerMarker> markers) {
+        int dotSize = size < 220 ? 5 : 8;
+        for (int i = 0; i < markers.size(); i++) {
+            PlayerMarker marker = markers.get(i);
+            int sameTileBefore = 0;
+            for (int j = 0; j < i; j++) {
+                if (markers.get(j).tile() == marker.tile()) sameTileBefore++;
+            }
+            int[] center = tileCenter(x, y, size, marker.tile());
+            int offset = sameTileBefore == 0 ? 0 : (sameTileBefore % 2 == 1 ? 1 : -1)
+                    * ((sameTileBefore + 1) / 2) * (dotSize + 1);
+            int left = center[0] - dotSize / 2 + offset;
+            int top = center[1] - dotSize / 2;
+            graphics.fill(left - 1, top - 1, left + dotSize + 1, top + dotSize + 1, 0xFF101722);
+            graphics.fill(left, top, left + dotSize, top + dotSize, marker.color());
+        }
+    }
+
+    private static int[] tileCenter(int x, int y, int size, int tile) {
+        int corner = size / 8;
+        int span = size - 2 * corner;
+        if (tile == 0) return new int[]{x + corner / 2, y + size - corner / 2};
+        if (tile == 11) return new int[]{x + size - corner / 2, y + corner / 2};
+        if (tile == 22) return new int[]{x + size - corner / 2, y + size - corner / 2};
+        if (tile == 33) return new int[]{x + corner / 2, y + corner / 2};
+        if (tile >= 1 && tile <= 10) {
+            return new int[]{x + corner + (tile * span / 10) - span / 20, y + corner / 2};
+        }
+        if (tile >= 12 && tile <= 21) {
+            int p = tile - 12;
+            return new int[]{x + size - corner / 2, y + corner + (p * span / 10) + span / 20};
+        }
+        if (tile >= 23 && tile <= 32) {
+            int p = tile - 23;
+            return new int[]{x + size - corner - (p * span / 10) - span / 20, y + size - corner / 2};
+        }
+        int p = tile - 34;
+        return new int[]{x + corner / 2, y + size - corner - (p * span / 10) - span / 20};
+    }
+
+    public record PlayerMarker(String username, int tile, int color) { }
 
     // ==========================================
     // PROPERTY CARDS

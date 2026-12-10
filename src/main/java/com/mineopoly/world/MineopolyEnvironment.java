@@ -70,6 +70,19 @@ public final class MineopolyEnvironment {
         Integer position = session.playerPositions().get(playerId);
         if (position != null) status.append(" | Tile: ").append(position + 1)
                 .append(" (").append(BoardTileLabel.forIndex(position)).append(")");
+        status.append(" | Pieces: ");
+        boolean first = true;
+        var players = MineopolyServer.getPlayerManager(server);
+        for (UUID sessionPlayerId : session.playerIds()) {
+            Integer tile = session.playerPositions().get(sessionPlayerId);
+            var participant = players.getPlayer(sessionPlayerId);
+            if (tile == null || participant.isEmpty()) continue;
+            if (!first) status.append(',');
+            first = false;
+            var piece = participant.get();
+            status.append(piece.username()).append('@').append(tile).append('@')
+                    .append(String.format(java.util.Locale.ROOT, "%06X", piece.color().getRgb()));
+        }
     }
 
     private static void enforceEnvironment(ServerLevel level) {
