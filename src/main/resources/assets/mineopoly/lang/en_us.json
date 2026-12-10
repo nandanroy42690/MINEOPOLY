@@ -17,6 +17,8 @@
   "menu.mineopoly.board_close": "Close",
   "menu.mineopoly.board_next": "Next",
   "menu.mineopoly.roll": "Roll dice",
+  "menu.mineopoly.buy": "Buy offered property",
+  "menu.mineopoly.auction": "Auction offered property",
   "menu.mineopoly.jail": "Jail options",
   "menu.mineopoly.jail_title": "Jail and Debt Options",
   "menu.mineopoly.jail_rule_one": "In Jail, roll on your turn to try for doubles.",

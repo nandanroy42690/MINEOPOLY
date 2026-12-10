@@ -19,6 +19,8 @@ public final class GameMenuScreen extends Screen {
             {"menu.mineopoly.leaderboard", "mineopoly game leaderboard"},
             {"menu.mineopoly.board_guide", "@guide"},
             {"menu.mineopoly.roll", "mineopoly game roll"},
+            {"menu.mineopoly.buy", "mineopoly game buy"},
+            {"menu.mineopoly.auction", "mineopoly game auction"},
             {"menu.mineopoly.jail", "@jail"},
             {"menu.mineopoly.start", "mineopoly game start"},
             {"menu.mineopoly.pause", "mineopoly game pause"},
