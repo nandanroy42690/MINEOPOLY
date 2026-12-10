@@ -149,14 +149,8 @@ public final class MineopolyChunkGenerator extends ChunkGenerator {
         var landscape = MineopolyWorldConfig.landscapeBoundsAt(originX, originZ);
         boolean insideLandscape = x >= landscape.minX() && x < landscape.maxXExclusive()
                 && z >= landscape.minZ() && z < landscape.maxZExclusive();
-        var district = insideLandscape
-                ? MineopolyWorldConfig.districtBiomeAtWithinLandscape(x, z, originX, originZ)
-                : MineopolyWorldConfig.DistrictBiome.PLAINS;
-        return switch (district) {
-            case DESERT, OCEAN -> Blocks.SAND.defaultBlockState();
-            case SNOW -> Blocks.SNOW_BLOCK.defaultBlockState();
-            case FOREST, PLAINS -> Blocks.GRASS_BLOCK.defaultBlockState();
-        };
+        if (!insideLandscape) return Blocks.GRASS_BLOCK.defaultBlockState();
+        return MineopolyLandscapeGenerator.surfaceBlockAt(x, z, originX, originZ).defaultBlockState();
     }
 
     private static double valueNoise(int x, int z, int scale, long salt) {

@@ -73,6 +73,15 @@ class MineopolyChunkGeneratorTest {
     }
 
     @Test
+    void chunkSurfaceUsesAuthoredLandscapeDistrictFeatures() {
+        assertEquals(Blocks.GRAVEL.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(96, -1));
+        assertEquals(Blocks.WATER.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(224, 48));
+        assertEquals(Blocks.SAND.defaultBlockState(), MineopolyChunkGenerator.surfaceBlock(235, 48));
+        assertEquals(MineopolyLandscapeGenerator.surfaceBlockAt(-32, -32, 0, 0).defaultBlockState(),
+                MineopolyChunkGenerator.surfaceBlock(-32, -32));
+    }
+
+    @Test
     void generatorOverridesVanillaStructurePlacement() throws Exception {
         Method method = MineopolyChunkGenerator.class.getDeclaredMethod("createStructures",
                 net.minecraft.core.RegistryAccess.class,
