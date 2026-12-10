@@ -22,13 +22,18 @@ public final class JailScreen extends Screen {
         int buttonWidth = Math.max(1, Math.min(BUTTON_WIDTH, this.width - 24));
         int left = (this.width - buttonWidth) / 2;
         int top = Math.max(8, (this.height - PANEL_HEIGHT) / 2);
-        int firstButtonY = top + 142;
+        int firstButtonY = top + 118;
 
         addActionButton("menu.mineopoly.jail_roll", "mineopoly game roll", left, firstButtonY, buttonWidth);
         addActionButton("menu.mineopoly.jail_settle", "mineopoly game settle", left,
                 firstButtonY + 26, buttonWidth);
         addActionButton("menu.mineopoly.jail_bankrupt", "mineopoly game bankrupt", left,
                 firstButtonY + 52, buttonWidth);
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.return_to_menu"), button -> {
+            if (this.minecraft != null) {
+                this.minecraft.setScreen(new GameMenuScreen());
+            }
+        }).bounds(left, firstButtonY + 78, buttonWidth, BUTTON_HEIGHT).build());
     }
 
     private void addActionButton(String labelKey, String command, int x, int y, int width) {

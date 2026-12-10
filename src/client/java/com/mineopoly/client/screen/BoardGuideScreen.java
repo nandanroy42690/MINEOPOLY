@@ -36,7 +36,11 @@ public final class BoardGuideScreen extends Screen {
             this.page = Math.max(0, this.page - 1);
             this.rebuildWidgets();
         }).bounds(buttonsLeft, buttonsY, buttonWidth, 20).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.board_close"), button -> this.onClose())
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.return_to_menu"), button -> {
+            if (this.minecraft != null) {
+                this.minecraft.setScreen(new GameMenuScreen());
+            }
+        })
                 .bounds(buttonsLeft + buttonWidth + 6, buttonsY, buttonWidth, 20).build());
         this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.board_next"), button -> {
             this.page = Math.min(1, this.page + 1);

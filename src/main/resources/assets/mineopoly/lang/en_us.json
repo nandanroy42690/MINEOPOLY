@@ -27,6 +27,7 @@
   "menu.mineopoly.board_page": "Page %s of %s",
   "menu.mineopoly.board_previous": "Previous",
   "menu.mineopoly.board_close": "Close",
+  "menu.mineopoly.return_to_menu": "Main menu",
   "menu.mineopoly.board_next": "Next",
   "menu.mineopoly.roll": "Roll dice",
   "menu.mineopoly.buy": "Buy offered property",
