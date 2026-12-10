@@ -70,6 +70,7 @@ public final class MineopolyEnvironment {
         Integer position = session.playerPositions().get(playerId);
         if (position != null) status.append(" | Tile: ").append(position + 1)
                 .append(" (").append(BoardTileLabel.forIndex(position)).append(")");
+        appendPlayerAction(status, session, playerId, server);
         status.append(" | Pieces: ");
         boolean first = true;
         var players = MineopolyServer.getPlayerManager(server);
@@ -92,6 +93,33 @@ public final class MineopolyEnvironment {
             first = false;
             status.append(ownership.getKey()).append('@')
                     .append(String.format(java.util.Locale.ROOT, "%06X", owner.get().color().getRgb()));
+        }
+    }
+
+    private static void appendPlayerAction(
+            StringBuilder status,
+            com.mineopoly.game.GameSessionManager.SessionView session,
+            UUID playerId,
+            MinecraftServer server
+    ) {
+        var manager = MineopolyServer.getGameSessionManager(server);
+        var debt = manager.getPendingDebt(session.id());
+        if (debt.isPresent() && debt.get().debtorId().equals(playerId)) {
+            status.append(" | Action: PAY_DEBT");
+            return;
+        }
+        if (session.purchaseOffer().filter(offer -> offer.playerId().equals(playerId)).isPresent()) {
+            status.append(" | Action: DECIDE_PROPERTY");
+            return;
+        }
+        if (session.tradeOffer().filter(offer -> offer.buyerId().equals(playerId)
+                || offer.sellerId().equals(playerId)).isPresent()) {
+            status.append(" | Action: RESPOND_TRADE");
+            return;
+        }
+        if (manager.getAuctions(session.id()).stream().anyMatch(auction ->
+                auction.status() == com.mineopoly.property.PropertyAuctionManager.Status.OPEN)) {
+            status.append(" | Action: AUCTION_OPEN");
         }
     }
 
