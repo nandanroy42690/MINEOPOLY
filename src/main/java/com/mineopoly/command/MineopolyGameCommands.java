@@ -214,8 +214,11 @@ public final class MineopolyGameCommands {
                                         var session = manager(source).getForPlayer(viewer)
                                                 .filter(view -> view.spectatorIds().contains(viewer))
                                                 .orElseThrow(() -> new IllegalStateException("You are not spectating a game."));
-                                        manager(source).stopSpectating(session.id(), viewer);
+                                        var updated = manager(source).stopSpectating(session.id(), viewer);
                                         source.sendSuccess(() -> Component.literal("You left the spectator list."), false);
+                                        broadcastToSession(source, updated, Component.literal(
+                                                playerLabel(MineopolyServer.getPlayerManager(source.getServer()), viewer)
+                                                        + " stopped spectating."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -482,9 +485,9 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var auction = manager.auctionPendingProperty(session.id(), playerId);
-                                        source.sendSuccess(() -> Component.literal("Auction opened for "
+                                        broadcastToSession(source, session, Component.literal("Auction opened for "
                                                 + auction.propertyId() + ". Bid with /mineopoly game bid "
-                                                + auction.propertyId() + " <amount>."), false);
+                                                + auction.propertyId() + " <amount>."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -508,8 +511,10 @@ public final class MineopolyGameCommands {
                                                                     source.sendFailure(Component.literal(result.message()));
                                                                     return 0;
                                                                 }
-                                                                source.sendSuccess(() -> Component.literal(result.message()
-                                                                        + " Current high bid: " + result.currentHighBid()), false);
+                                                                broadcastToSession(source, session, Component.literal(
+                                                                        playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId)
+                                                                                + " bid " + result.currentHighBid() + " on "
+                                                                                + result.propertyId() + "."));
                                                                 return 1;
                                                             } catch (Exception exception) {
                                                                 source.sendFailure(Component.literal(exception.getMessage()));
@@ -967,7 +972,13 @@ public final class MineopolyGameCommands {
                 + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()
                         + " (/mineopoly game buy or auction)").orElse("")
                 + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
-                        + " for $" + offer.price()).orElse("")).withStyle(ChatFormatting.GOLD);
+                        + " for $" + offer.price()).orElse("")
+                + sessions.getAuctions(session.id()).stream()
+                        .filter(auction -> auction.status() == com.mineopoly.property.PropertyAuctionManager.Status.OPEN)
+                        .map(auction -> " | auction: " + auction.propertyId() + " high bid $"
+                                + auction.highBid() + (auction.highBidder() == null ? ""
+                                        : " by " + playerLabel(players, auction.highBidder())))
+                        .collect(java.util.stream.Collectors.joining())).withStyle(ChatFormatting.GOLD);
 
         for (UUID participantId : session.playerIds()) {
             var participant = source.getServer().getPlayerList().getPlayer(participantId);

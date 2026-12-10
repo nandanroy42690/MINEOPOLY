@@ -242,6 +242,12 @@ public final class GameSessionManager {
         return result;
     }
 
+    /** Returns the current auction snapshots for a session. */
+    public synchronized List<PropertyAuctionManager.AuctionSnapshot> getAuctions(UUID sessionId) {
+        Session session = requireSession(sessionId);
+        return session.auctions == null ? List.of() : session.auctions.snapshots();
+    }
+
     public synchronized PropertyAuctionManager.AuctionResult completeAuction(
             UUID sessionId, UUID actorId, String propertyId
     ) {
