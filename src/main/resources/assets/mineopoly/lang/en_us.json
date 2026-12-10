@@ -36,6 +36,8 @@
   "menu.mineopoly.roll": "Roll dice",
   "menu.mineopoly.buy": "Buy offered property",
   "menu.mineopoly.auction": "Auction offered property",
+  "menu.mineopoly.accept_trade": "Accept trade offer",
+  "menu.mineopoly.decline_trade": "Decline trade offer",
   "menu.mineopoly.jail": "Jail options",
   "menu.mineopoly.jail_title": "Jail and Debt Options",
   "menu.mineopoly.jail_rule_one": "In Jail, roll on your turn to try for doubles.",
