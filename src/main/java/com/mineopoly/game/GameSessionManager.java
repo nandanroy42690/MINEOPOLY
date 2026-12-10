@@ -668,6 +668,17 @@ public final class GameSessionManager {
         return Collections.unmodifiableMap(ownersByTile);
     }
 
+    /** Returns developed properties for a session, keyed by board tile and mapped to building level. */
+    public synchronized Map<Integer, Integer> getPropertyDevelopmentLevelsByTile(UUID sessionId) {
+        Session session = requireSession(sessionId);
+        Map<Integer, Integer> levelsByTile = new LinkedHashMap<>();
+        propertyMapping.getAllMappings().forEach((tileIndex, property) -> {
+            int level = session.development.buildingLevel(property.id());
+            if (level > 0) levelsByTile.put(tileIndex, level);
+        });
+        return Collections.unmodifiableMap(levelsByTile);
+    }
+
     public synchronized List<SessionView> getSessions() {
         return sessions.values().stream().map(this::view).toList();
     }

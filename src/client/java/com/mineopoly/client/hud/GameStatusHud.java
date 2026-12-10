@@ -31,6 +31,7 @@ public final class GameStatusHud {
     private static int ticksRemaining;
     private static List<MinimapRenderer.PlayerMarker> playerMarkers = List.of();
     private static Map<Integer, Integer> propertyOwners = Map.of();
+    private static Map<Integer, Integer> buildingLevels = Map.of();
 
     private GameStatusHud() {
     }
@@ -49,6 +50,7 @@ public final class GameStatusHud {
             action = null;
             playerMarkers = List.of();
             propertyOwners = Map.of();
+            buildingLevels = Map.of();
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
@@ -63,6 +65,8 @@ public final class GameStatusHud {
                     playerMarkers = parseMarkers(field.substring("Pieces: ".length()));
                 } else if (field.startsWith("Owned: ")) {
                     propertyOwners = parsePropertyOwners(field.substring("Owned: ".length()));
+                } else if (field.startsWith("Builds: ")) {
+                    buildingLevels = parseBuildingLevels(field.substring("Builds: ".length()));
                 }
             }
             ticksRemaining = VISIBLE_TICKS;
@@ -136,6 +140,7 @@ public final class GameStatusHud {
         ticksRemaining = 0;
         playerMarkers = List.of();
         propertyOwners = Map.of();
+        buildingLevels = Map.of();
     }
 
     public static List<MinimapRenderer.PlayerMarker> playerMarkers() {
@@ -149,6 +154,26 @@ public final class GameStatusHud {
 
     public static Map<Integer, Integer> propertyOwners() {
         return ticksRemaining > 0 ? propertyOwners : Map.of();
+    }
+
+    public static Map<Integer, Integer> buildingLevels() {
+        return ticksRemaining > 0 ? buildingLevels : Map.of();
+    }
+
+    private static Map<Integer, Integer> parseBuildingLevels(String encoded) {
+        Map<Integer, Integer> levels = new HashMap<>();
+        for (String entry : encoded.split(",")) {
+            String[] parts = entry.split("@", -1);
+            if (parts.length != 2) continue;
+            try {
+                int tile = Integer.parseInt(parts[0]);
+                int level = Integer.parseInt(parts[1]);
+                if (tile >= 0 && tile < 44 && level >= 1 && level <= 5) levels.put(tile, level);
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed building entries from stale HUD snapshots.
+            }
+        }
+        return Map.copyOf(levels);
     }
 
     private static Map<Integer, Integer> parsePropertyOwners(String encoded) {

@@ -94,6 +94,14 @@ public final class MineopolyEnvironment {
             status.append(ownership.getKey()).append('@')
                     .append(String.format(java.util.Locale.ROOT, "%06X", owner.get().color().getRgb()));
         }
+        status.append(" | Builds: ");
+        first = true;
+        for (var development : MineopolyServer.getGameSessionManager(server)
+                .getPropertyDevelopmentLevelsByTile(session.id()).entrySet()) {
+            if (!first) status.append(',');
+            first = false;
+            status.append(development.getKey()).append('@').append(development.getValue());
+        }
     }
 
     private static void appendPlayerAction(

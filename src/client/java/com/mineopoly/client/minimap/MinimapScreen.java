@@ -54,7 +54,8 @@ public class MinimapScreen extends Screen {
                 false,
                 GameStatusHud.playerMarkers(),
                 GameStatusHud.activeTurnUsername(),
-                GameStatusHud.propertyOwners()
+                GameStatusHud.propertyOwners(),
+                GameStatusHud.buildingLevels()
         );
     }
 

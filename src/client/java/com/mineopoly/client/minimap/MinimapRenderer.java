@@ -298,6 +298,22 @@ public final class MinimapRenderer {
             Map<Integer, Integer> propertyOwners
     ) {
 
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, activeTurnUsername,
+                propertyOwners, Map.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername,
+            Map<Integer, Integer> propertyOwners,
+            Map<Integer, Integer> buildingLevels
+    ) {
+
         int cornerSize = boardSize / 8;
 
         int availableSpace =
@@ -336,7 +352,8 @@ public final class MinimapRenderer {
                     b - a,
                     cornerSize,
                     i,
-                    propertyOwners.get(i)
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0)
             );
         }
 
@@ -366,7 +383,8 @@ public final class MinimapRenderer {
                     cornerSize,
                     b - a,
                     i,
-                    propertyOwners.get(i)
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0)
             );
         }
 
@@ -396,7 +414,8 @@ public final class MinimapRenderer {
                     b - a,
                     cornerSize,
                     i,
-                    propertyOwners.get(i)
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0)
             );
         }
 
@@ -426,7 +445,8 @@ public final class MinimapRenderer {
                     cornerSize,
                     b - a,
                     i,
-                    propertyOwners.get(i)
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0)
             );
         }
 
@@ -505,7 +525,8 @@ public final class MinimapRenderer {
             int width,
             int height,
             int index,
-            Integer ownerColor
+            Integer ownerColor,
+            int buildingLevel
     ) {
 
         int color = GROUP_COLORS[
@@ -544,6 +565,29 @@ public final class MinimapRenderer {
                 graphics.fill(x, y, x + width, y + thickness, ownerColor);
             } else {
                 graphics.fill(x + width - thickness * 2, y, x + width - thickness, y + height, ownerColor);
+            }
+        }
+
+        if (buildingLevel > 0) {
+            int markerColor = buildingLevel == 5 ? 0xFFE84A5F : 0xFF69D391;
+            int markerCount = buildingLevel == 5 ? 1 : buildingLevel;
+            int markerSize = Math.max(1, Math.min(3, Math.min(width, height) / 7));
+            int gap = markerSize + 1;
+            for (int marker = 0; marker < markerCount; marker++) {
+                int offset = marker * gap;
+                if (index >= 1 && index <= 10) {
+                    graphics.fill(x + 2 + offset, y + 2, x + 2 + offset + markerSize,
+                            y + 2 + markerSize, markerColor);
+                } else if (index >= 12 && index <= 21) {
+                    graphics.fill(x + width - markerSize - 2, y + 2 + offset,
+                            x + width - 2, y + 2 + offset + markerSize, markerColor);
+                } else if (index >= 23 && index <= 32) {
+                    graphics.fill(x + width - markerSize - 2 - offset, y + height - markerSize - 2,
+                            x + width - 2 - offset, y + height - 2, markerColor);
+                } else {
+                    graphics.fill(x + 2, y + height - markerSize - 2 - offset,
+                            x + 2 + markerSize, y + height - 2 - offset, markerColor);
+                }
             }
         }
     }
