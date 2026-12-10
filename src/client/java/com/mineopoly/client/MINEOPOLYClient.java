@@ -2,6 +2,7 @@
 package com.mineopoly.client;
 
 import com.mineopoly.client.hud.DiceRollHud;
+import com.mineopoly.client.hud.GameStatusHud;
 import com.mineopoly.client.minimap.MinimapRenderer;
 import com.mineopoly.client.minimap.MinimapScreen;
 import com.mineopoly.client.screen.GameMenuScreen;
@@ -28,6 +29,7 @@ public class MINEOPOLYClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		DiceRollHud.register();
+		GameStatusHud.register();
 
 		// Register key category
 		KeyMapping.Category category =
@@ -103,6 +105,7 @@ public class MINEOPOLYClient implements ClientModInitializer {
 
 		// M key toggles compact and expanded modes
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			GameStatusHud.tick();
 
 			while (gameMenuKey.consumeClick()) {
 				if (client.player != null && client.level != null && client.screen == null) {

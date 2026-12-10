@@ -1,0 +1,89 @@
+package com.mineopoly.client.hud;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+/** Presents the server's current MINEOPOLY status snapshot in a compact HUD panel. */
+public final class GameStatusHud {
+    private static final Pattern BALANCE = Pattern.compile("^Balance: \\$([0-9,]+)$");
+    private static final int VISIBLE_TICKS = 50;
+    private static final int PANEL_WIDTH = 170;
+
+    private static String balance;
+    private static String status;
+    private static String turn;
+    private static String tile;
+    private static int ticksRemaining;
+
+    private GameStatusHud() {
+    }
+
+    public static void register() {
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) return;
+            String[] fields = message.getString().split("\\s+\\|\\s+");
+            Matcher balanceMatcher = BALANCE.matcher(fields[0].trim());
+            if (!balanceMatcher.matches()) return;
+
+            balance = "$" + balanceMatcher.group(1);
+            status = "Game: unavailable";
+            turn = "Turn: unavailable";
+            tile = null;
+            for (int i = 1; i < fields.length; i++) {
+                String field = fields[i].trim();
+                if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
+                    status = "Game: " + field.replace('_', ' ').toLowerCase();
+                } else if (field.startsWith("Turn: ")) {
+                    turn = field;
+                } else if (field.startsWith("Tile: ")) {
+                    tile = field;
+                }
+            }
+            ticksRemaining = VISIBLE_TICKS;
+        });
+
+        HudElementRegistry.attachElementAfter(
+                VanillaHudElements.MISC_OVERLAYS,
+                Identifier.fromNamespaceAndPath("mineopoly", "game_status_hud"),
+                (graphics, deltaTracker) -> {
+                    Minecraft client = Minecraft.getInstance();
+                    if (ticksRemaining <= 0 || balance == null || client.player == null
+                            || client.level == null || client.screen != null) return;
+
+                    int x = 8;
+                    int y = 8;
+                    int height = tile == null ? 42 : 54;
+                    graphics.fill(x, y, x + PANEL_WIDTH, y + height, 0xB0101420);
+                    graphics.fill(x, y, x + 3, y + height, 0xFFFFD45C);
+                    graphics.drawString(client.font, Component.literal("MINEOPOLY"), x + 10, y + 6,
+                            0xFFFFD45C, false);
+                    graphics.drawString(client.font, Component.literal(balance), x + PANEL_WIDTH - 10
+                            - client.font.width(balance), y + 6, 0xFFFFFFFF, false);
+                    graphics.drawString(client.font, Component.literal(status), x + 10, y + 19,
+                            0xFFE2E6EF, false);
+                    String localTurn = turn;
+                    if (turn.startsWith("Turn: ") && turn.substring(6)
+                            .equalsIgnoreCase(client.player.getGameProfile().name())) {
+                        localTurn = "Your turn";
+                    }
+                    graphics.drawString(client.font, Component.literal(localTurn), x + 10, y + 31,
+                            localTurn.equals("Your turn") ? 0xFF74E39A : 0xFFE2E6EF, false);
+                    if (tile != null) {
+                        graphics.drawString(client.font, Component.literal(tile), x + 10, y + 43,
+                                0xFFE2E6EF, false);
+                    }
+                });
+    }
+
+    /** Called from the client tick hook to expire stale server snapshots. */
+    public static void tick() {
+        if (ticksRemaining > 0) ticksRemaining--;
+    }
+}
