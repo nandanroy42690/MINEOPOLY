@@ -263,9 +263,7 @@ public final class MineopolyGameCommands {
                                         source.sendSuccess(() -> Component.literal("MINEOPOLY scoreboard | "
                                                 + session.status()).withStyle(ChatFormatting.GOLD), false);
                                         for (UUID id : session.playerIds()) {
-                                            String name = players.getPlayer(id)
-                                                    .map(player -> player.username() + " [" + player.color() + "]")
-                                                    .orElse(id.toString());
+                                            String name = playerLabel(players, id);
                                             Integer position = session.playerPositions().get(id);
                                             String marker = id.equals(session.currentPlayerId()) ? "  < TURN" : "";
                                             String row = name + " | balance: $"
@@ -299,9 +297,7 @@ public final class MineopolyGameCommands {
                                         for (int index = 0; index < ranking.size(); index++) {
                                             UUID id = ranking.get(index);
                                             int rank = index + 1;
-                                            String name = players.getPlayer(id)
-                                                    .map(player -> player.username() + " [" + player.color() + "]")
-                                                    .orElse(id.toString());
+                                            String name = playerLabel(players, id);
                                             int balance = manager.getBalance(session.id(), id).orElse(0);
                                             source.sendSuccess(() -> Component.literal(rank
                                                     + ". " + name + " — $" + balance), false);
@@ -606,10 +602,8 @@ public final class MineopolyGameCommands {
                                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                                         UUID winnerId = EntityArgument.getPlayer(context, "winner").getUUID();
                                                         var updated = manager(source).finish(session.id(), hostId, winnerId);
-                                                        String winner = MineopolyServer.getPlayerManager(source.getServer())
-                                                                .getPlayer(winnerId)
-                                                                .map(com.mineopoly.player.MineopolyPlayer::username)
-                                                                .orElse(winnerId.toString());
+                                                        String winner = playerLabel(
+                                                                MineopolyServer.getPlayerManager(source.getServer()), winnerId);
                                                         broadcastToSession(source, session,
                                                                 Component.literal("Game finished. Winner: " + winner + "."));
                                                         return 1;
@@ -776,9 +770,7 @@ public final class MineopolyGameCommands {
             var session = manager(source).getForPlayer(actorId)
                     .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
             var updated = operation.apply(manager(source), session.id(), actorId);
-            String actor = MineopolyServer.getPlayerManager(source.getServer()).getPlayer(actorId)
-                    .map(com.mineopoly.player.MineopolyPlayer::username)
-                    .orElse(actorId.toString());
+            String actor = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), actorId);
             broadcastToSession(source, session,
                     Component.literal("Game " + action + " by " + actor + " | " + updated.status()));
             return 1;
@@ -924,9 +916,7 @@ public final class MineopolyGameCommands {
     ) {
         var players = MineopolyServer.getPlayerManager(source.getServer());
         String participants = session.playerIds().stream()
-                .map(id -> players.getPlayer(id)
-                        .map(player -> player.username() + " (" + player.color().name() + ")")
-                        .orElse(id.toString()))
+                .map(id -> playerLabel(players, id))
                 .collect(java.util.stream.Collectors.joining(", "));
         String text = "Game " + session.id() + " | " + session.status()
                 + " | players: " + participants
