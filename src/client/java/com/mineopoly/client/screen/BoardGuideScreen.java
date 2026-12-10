@@ -1,4 +1,4 @@
-package com.mineopoly.client.presentation;
+package com.mineopoly.client.screen;
 
 import com.mineopoly.board.BoardConfig;
 import com.mineopoly.board.BoardManager;

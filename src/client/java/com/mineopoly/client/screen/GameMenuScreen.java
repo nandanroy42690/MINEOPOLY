@@ -1,4 +1,4 @@
-package com.mineopoly.client.presentation;
+package com.mineopoly.client.screen;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;

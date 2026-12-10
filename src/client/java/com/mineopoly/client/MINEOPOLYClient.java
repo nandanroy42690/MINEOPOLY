@@ -3,7 +3,7 @@ package com.mineopoly.client;
 
 import com.mineopoly.client.minimap.MinimapRenderer;
 import com.mineopoly.client.minimap.MinimapScreen;
-import com.mineopoly.client.presentation.GameMenuScreen;
+import com.mineopoly.client.screen.GameMenuScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.fabricmc.api.ClientModInitializer;
