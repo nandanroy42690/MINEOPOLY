@@ -65,6 +65,8 @@ The host can start or manage the session. Common commands include:
 | `/mineopoly game pause` / `resume` | Pause or resume the session as host |
 | `/mineopoly game skipdisconnected` | Skip an offline active player from a paused session when no purchase, debt, trade, or auction is pending |
 
+When the active player disconnects, their session pauses. If that player remains offline, the server automatically skips their turn after five minutes and resumes the game, provided no purchase, debt, trade, or auction is pending. A pending action blocks automatic skipping until it is resolved. The timeout countdown is held in server memory, so a server restart gives an offline active player a fresh five-minute grace period.
+
 Use `/mineopoly game` for the full in-game command summary. Game state and player/property data are persisted with the Minecraft world.
 
 ## Verification status

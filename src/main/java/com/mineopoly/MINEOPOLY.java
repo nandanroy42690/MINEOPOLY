@@ -4,6 +4,7 @@ import com.mineopoly.command.MineopolyCommands;
 import com.mineopoly.command.MineopolyGameCommands;
 import com.mineopoly.game.GameManager;
 import com.mineopoly.server.MineopolyServer;
+import com.mineopoly.server.MineopolyDisconnectTimeouts;
 import com.mineopoly.server.MineopolyPlayerEvents;
 import com.mineopoly.world.MineopolyEnvironment;
 import com.mineopoly.world.MineopolyBoardProtection;
@@ -37,6 +38,7 @@ public class MINEOPOLY implements ModInitializer {
 		MineopolyGameCommands.register();
 		MineopolyServer.registerEvents();
 		MineopolyPlayerEvents.registerEvents();
+		MineopolyDisconnectTimeouts.register();
 		MineopolyEnvironment.register();
 		MineopolyBoardProtection.register();
 

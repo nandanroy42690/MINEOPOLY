@@ -527,14 +527,37 @@ public final class GameSessionManager {
         if (session.status != GameStatus.PAUSED) {
             throw new IllegalStateException("Pause the game before skipping a disconnected turn.");
         }
-        if (session.pendingDebt != null || session.pendingPurchase != null
-                || session.pendingTrade != null || hasOpenAuction(session)) {
-            throw new IllegalStateException("Resolve pending game actions before skipping a turn.");
-        }
+        requireNoPendingTurnActions(session);
         session.turns.advanceTurn();
         session.status = GameStatus.IN_PROGRESS;
         persist();
         return view(session);
+    }
+
+    /** Advances a timed-out disconnected turn without requiring an online host. */
+    public synchronized SessionView skipDisconnectedTurnAutomatically(
+            UUID sessionId, UUID expectedCurrentPlayerId
+    ) {
+        Session session = requireSession(sessionId);
+        if (session.status != GameStatus.PAUSED) {
+            throw new IllegalStateException("Game must be paused before skipping a disconnected turn.");
+        }
+        if (session.turns == null || !Objects.equals(
+                session.turns.getCurrentPlayerId(), expectedCurrentPlayerId)) {
+            throw new IllegalStateException("The active turn changed before the timeout completed.");
+        }
+        requireNoPendingTurnActions(session);
+        session.turns.advanceTurn();
+        session.status = GameStatus.IN_PROGRESS;
+        persist();
+        return view(session);
+    }
+
+    private void requireNoPendingTurnActions(Session session) {
+        if (session.pendingDebt != null || session.pendingPurchase != null
+                || session.pendingTrade != null || hasOpenAuction(session)) {
+            throw new IllegalStateException("Resolve pending game actions before skipping a turn.");
+        }
     }
 
     public synchronized SessionView leave(UUID sessionId, UUID playerId) {

@@ -15,7 +15,8 @@ public final class MineopolyPlayerEvents {
 
     static String disconnectNotice(String playerName) {
         return playerName + " disconnected. MINEOPOLY game paused; host can resume with "
-                + "/mineopoly game resume.";
+                + "/mineopoly game resume. An offline active turn is skipped automatically after five minutes "
+                + "if no game action is pending.";
     }
 
     static String reconnectNotice(String playerName) {
