@@ -234,6 +234,30 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void skipIsBlockedWhileDebtIsPending() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        BoardManager board = new BoardManager();
+        String propertyId = PropertyBoardMapping.create(board).getPropertyForTile(5).id();
+        ownership.purchaseProperty(propertyId, guest);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
+        seedSessionBalance(manager, lobby.id(), host, 0);
+        manager.start(lobby.id(), host);
+        manager.playTurn(lobby.id(), host);
+        manager.pauseForDisconnect(host);
+
+        assertTrue(manager.getPendingDebt(lobby.id()).isPresent());
+        assertThrows(IllegalStateException.class,
+                () -> manager.skipDisconnectedTurnAutomatically(lobby.id(), host));
+    }
+
+    @Test
     void skipRequiresHostAndPausedSession() {
         var lobby = sessions.create(host);
         sessions.join(lobby.id(), guest);
