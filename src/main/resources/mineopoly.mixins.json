@@ -3,7 +3,11 @@
 	"package": "com.mineopoly.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
-		"ExampleMixin"
+		"ExampleMixin",
+		"ServerExplosionMixin",
+		"PistonStructureResolverMixin",
+		"FlowingFluidMixin",
+		"FireBlockMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
