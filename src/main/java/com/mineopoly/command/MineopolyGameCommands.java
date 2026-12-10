@@ -446,7 +446,9 @@ public final class MineopolyGameCommands {
                                                 + tokenMessage
                                                 + " | landing: " + turn.landing().outcome()
                                                 + " | special property: " + turn.specialProperty().outcome()
-                                                + " | next: " + turn.nextPlayerId()
+                                                + " | next: " + playerLabel(
+                                                        MineopolyServer.getPlayerManager(source.getServer()),
+                                                        turn.nextPlayerId())
                                                 + movementMessage
                                                 + cardMessage
                                                 + jailMessage
@@ -935,7 +937,8 @@ public final class MineopolyGameCommands {
                 + session.purchaseOffer().map(offer -> " | purchase offer: " + offer.propertyId()
                         + " — /mineopoly game buy or auction").orElse("")
                 + session.tradeOffer().map(offer -> " | trade offer: " + offer.propertyId()
-                        + " for " + offer.price() + " coins from " + offer.sellerId()).orElse("");
+                        + " for " + offer.price() + " coins from "
+                        + playerLabel(players, offer.sellerId())).orElse("");
         return Component.literal(text).withStyle(ChatFormatting.GOLD);
     }
 
