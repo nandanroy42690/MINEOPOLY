@@ -106,7 +106,8 @@ public final class MineopolyPlayerEvents {
                 + " | " + session.status() + " | players: " + participants
                 + (session.currentPlayerId() == null ? "" : " | current turn: "
                         + players.getPlayer(session.currentPlayerId())
-                                .map(MineopolyPlayer::username).orElse(session.currentPlayerId().toString()))
+                                .map(MineopolyPlayerEvents::playerLabel)
+                                .orElse(session.currentPlayerId().toString()))
                 + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()
                         + " (use /mineopoly game buy or auction)").orElse("")
                 + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
@@ -117,7 +118,7 @@ public final class MineopolyPlayerEvents {
                         .map(auction -> " | open auction: " + auction.propertyId() + " high bid $"
                                 + auction.highBid() + (auction.highBidder() == null ? ""
                                         : " by " + players.getPlayer(auction.highBidder())
-                                                .map(MineopolyPlayer::username)
+                                                .map(MineopolyPlayerEvents::playerLabel)
                                                 .orElse(auction.highBidder().toString())))
                         .collect(java.util.stream.Collectors.joining());
         var lines = new java.util.ArrayList<net.minecraft.network.chat.Component>();
@@ -125,7 +126,7 @@ public final class MineopolyPlayerEvents {
                 .withStyle(net.minecraft.ChatFormatting.GOLD));
         for (var playerId : session.playerIds()) {
             String name = players.getPlayer(playerId)
-                    .map(player -> player.username() + " [" + player.color().name() + "]")
+                    .map(MineopolyPlayerEvents::playerLabel)
                     .orElse(playerId.toString());
             Integer position = session.playerPositions().get(playerId);
             String row = name + " | balance: $"
@@ -143,5 +144,9 @@ public final class MineopolyPlayerEvents {
             var recipient = server.getPlayerList().getPlayer(recipientId);
             if (recipient != null) lines.forEach(recipient::sendSystemMessage);
         }
+    }
+
+    private static String playerLabel(MineopolyPlayer player) {
+        return player.username() + " (" + player.color().name() + ")";
     }
 }

@@ -74,7 +74,8 @@ public final class MineopolyDisconnectTimeouts {
         var players = MineopolyServer.getPlayerManager(server);
         String heading = "MINEOPOLY | " + session.status()
                 + (session.currentPlayerId() == null ? "" : " | turn: "
-                        + players.getPlayer(session.currentPlayerId()).map(player -> player.username())
+                        + players.getPlayer(session.currentPlayerId())
+                                .map(player -> player.username() + " (" + player.color().name() + ")")
                                 .orElse(session.currentPlayerId().toString()))
                 + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()).orElse("")
                 + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
@@ -101,7 +102,9 @@ public final class MineopolyDisconnectTimeouts {
         recipient.sendSystemMessage(notice);
         recipient.sendSystemMessage(heading);
         for (UUID playerId : session.playerIds()) {
-            String name = players.getPlayer(playerId).map(player -> player.username()).orElse(playerId.toString());
+            String name = players.getPlayer(playerId)
+                    .map(player -> player.username() + " (" + player.color().name() + ")")
+                    .orElse(playerId.toString());
             Integer position = session.playerPositions().get(playerId);
             String row = name + " | balance: $" + manager.getBalance(session.id(), playerId).orElse(0)
                     + (position == null ? "" : " | tile: " + (position + 1)
