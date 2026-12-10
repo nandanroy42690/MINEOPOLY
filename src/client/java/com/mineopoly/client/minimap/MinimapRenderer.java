@@ -656,16 +656,16 @@ public final class MinimapRenderer {
         int centerY = y + height / 2;
 
         Component title =
-                Component.literal("MINEOPOLY");
+                Component.translatable("hud.mineopoly.title");
 
         Component subtitle =
-                Component.literal("BOARD PREVIEW");
+                Component.translatable("minimap.mineopoly.preview");
 
         Component territory =
-                Component.literal("12 x 12 CHUNK TERRITORY");
+                Component.translatable("minimap.mineopoly.territory", 12, 12);
 
         Component positions =
-                Component.literal("44 BOARD POSITIONS");
+                Component.translatable("minimap.mineopoly.positions", 44);
 
         // ======================================
         // COMPACT MODE
