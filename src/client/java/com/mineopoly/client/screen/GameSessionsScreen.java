@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class GameSessionsScreen extends Screen {
 
     private static final int PANEL_WIDTH = 340;
-    private static final int PANEL_HEIGHT = 230;
+    private static final int PANEL_HEIGHT = 260;
     private static final int BUTTON_HEIGHT = 20;
     private static final Pattern CANONICAL_UUID = Pattern.compile(
             "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -60,9 +60,15 @@ public final class GameSessionsScreen extends Screen {
         this.spectateButton = this.addRenderableWidget(Button.builder(
                 Component.translatable("menu.mineopoly.sessions_spectate"), button -> sendSessionCommand("spectate"))
                 .bounds(buttonLeft + buttonWidth + 12, top + 132, buttonWidth, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.sessions_leave"), button -> {
+            sendCommand("mineopoly game leave");
+        }).bounds(buttonLeft, top + 165, buttonWidth, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.sessions_unwatch"), button -> {
+            sendCommand("mineopoly game unwatch");
+        }).bounds(buttonLeft + buttonWidth + 12, top + 165, buttonWidth, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.return_to_menu"), button -> {
             if (this.minecraft != null) this.minecraft.setScreen(new GameMenuScreen());
-        }).bounds(left + 16, top + 165, panelWidth - 32, BUTTON_HEIGHT).build());
+        }).bounds(left + 16, top + 198, panelWidth - 32, BUTTON_HEIGHT).build());
 
         updateSessionButtons();
     }

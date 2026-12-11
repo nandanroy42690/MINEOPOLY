@@ -79,6 +79,8 @@
   "menu.mineopoly.sessions_list": "List lobbies",
   "menu.mineopoly.sessions_join": "Join game",
   "menu.mineopoly.sessions_spectate": "Spectate",
+  "menu.mineopoly.sessions_leave": "Leave game",
+  "menu.mineopoly.sessions_unwatch": "Stop spectating",
   "menu.mineopoly.sessions_id": "Session UUID",
   "menu.mineopoly.sessions_hint": "Create a lobby or use an ID from the lobby list.",
   "menu.mineopoly.sessions_id_hint": "Paste the full session ID",
