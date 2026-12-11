@@ -63,7 +63,7 @@ public final class TradeOfferScreen extends Screen {
                 Component.translatable("menu.mineopoly.trade_offer_send"), button -> sendOffer())
                 .bounds(left + 12, top + 145, halfButtonWidth, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.cancel"), button -> {
-            if (this.minecraft != null) this.minecraft.setScreen(new PropertyManagementScreen());
+            if (this.minecraft != null) this.minecraft.setScreen(new PropertyManagementScreen(this.propertyId));
         }).bounds(left + 18 + halfButtonWidth, top + 145, halfButtonWidth, BUTTON_HEIGHT).build());
 
         boolean hasRecipient = !this.recipients.isEmpty();

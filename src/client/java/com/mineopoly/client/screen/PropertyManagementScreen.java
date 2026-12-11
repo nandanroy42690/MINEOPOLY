@@ -14,14 +14,26 @@ import java.util.List;
 public final class PropertyManagementScreen extends Screen {
 
     private static final int PANEL_WIDTH = 320;
-    private static final int PANEL_HEIGHT = 250;
+    private static final int PANEL_HEIGHT = 282;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 6;
     private final List<PurchasableDefinition> assets = PurchasableRegistry.getAll();
     private int selectedIndex;
 
     public PropertyManagementScreen() {
+        this(null);
+    }
+
+    public PropertyManagementScreen(String selectedPropertyId) {
         super(Component.translatable("menu.mineopoly.manage_assets_title"));
+        if (selectedPropertyId != null) {
+            for (int index = 0; index < assets.size(); index++) {
+                if (assets.get(index).id().equals(selectedPropertyId)) {
+                    selectedIndex = index;
+                    break;
+                }
+            }
+        }
     }
 
     @Override
@@ -62,9 +74,15 @@ public final class PropertyManagementScreen extends Screen {
                 this.minecraft.setScreen(new TradeOfferScreen(asset.id()));
             }
         }).bounds(left + 12, top + 171, panelWidth - 24, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.manage_bid"), button -> {
+            PurchasableDefinition asset = selectedAsset();
+            if (asset != null && this.minecraft != null) {
+                this.minecraft.setScreen(new AuctionBidScreen(asset.id()));
+            }
+        }).bounds(left + 12, top + 195, panelWidth - 24, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.return_to_menu"), button -> {
             if (this.minecraft != null) this.minecraft.setScreen(new GameMenuScreen());
-        }).bounds(selectorLeft, top + 201, selectorWidth, BUTTON_HEIGHT).build());
+        }).bounds(selectorLeft, top + 219, selectorWidth, BUTTON_HEIGHT).build());
 
         Button previous = (Button) this.children().get(0);
         Button next = (Button) this.children().get(1);
