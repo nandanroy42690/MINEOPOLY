@@ -89,7 +89,20 @@ public final class GameStatusHud {
 
                     int x = 8;
                     int y = 8;
-                    int height = 42 + (tile == null ? 0 : 12) + (action == null ? 0 : 12);
+                    int detailWidth = PANEL_WIDTH - 20;
+                    List<Component> details = new ArrayList<>();
+                    if (tile != null) {
+                        String tileName = tile.startsWith("Tile: ") ? tile.substring("Tile: ".length()) : tile;
+                        details.add(Component.translatable("hud.mineopoly.tile", tileName));
+                    }
+                    if (action != null) {
+                        details.add(Component.translatable("hud.mineopoly.action." + action.toLowerCase()));
+                    }
+                    List<List<net.minecraft.util.FormattedCharSequence>> detailLines = details.stream()
+                            .map(detail -> client.font.split(detail, detailWidth))
+                            .toList();
+                    int detailHeight = detailLines.stream().mapToInt(lines -> Math.max(12, lines.size() * 9 + 3)).sum();
+                    int height = 43 + detailHeight + 4;
                     graphics.fill(x, y, x + PANEL_WIDTH, y + height, 0xB0101420);
                     graphics.fill(x, y, x + 3, y + height, 0xFFFFD45C);
                     graphics.drawString(client.font, Component.translatable("hud.mineopoly.title"), x + 10, y + 6,
@@ -112,17 +125,12 @@ public final class GameStatusHud {
                                     : Component.translatable("hud.mineopoly.turn_unavailable");
                     graphics.drawString(client.font, turnLabel, x + 10, y + 31,
                             localTurn == null ? 0xFF74E39A : 0xFFE2E6EF, false);
-                    if (tile != null) {
-                        String tileName = tile.startsWith("Tile: ") ? tile.substring("Tile: ".length()) : tile;
-                        graphics.drawString(client.font, Component.translatable("hud.mineopoly.tile", tileName),
-                                x + 10, y + 43,
-                                0xFFE2E6EF, false);
-                    }
-                    if (action != null) {
-                        int actionY = tile == null ? 43 : 55;
-                        graphics.drawString(client.font,
-                                Component.translatable("hud.mineopoly.action." + action.toLowerCase()),
-                                x + 10, y + actionY, 0xFFFFD45C, false);
+                    int detailY = y + 43;
+                    for (int i = 0; i < details.size(); i++) {
+                        Component detail = details.get(i);
+                        int color = i == details.size() - 1 && action != null ? 0xFFFFD45C : 0xFFE2E6EF;
+                        graphics.drawWordWrap(client.font, detail, x + 10, detailY, detailWidth, color);
+                        detailY += Math.max(12, detailLines.get(i).size() * 9 + 3);
                     }
                 });
     }
