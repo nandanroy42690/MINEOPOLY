@@ -17,23 +17,21 @@ public final class TradeOfferScreen extends Screen {
     private static final int PANEL_HEIGHT = 196;
     private static final int BUTTON_HEIGHT = 20;
     private final String propertyId;
-    private final List<String> recipients;
+    private List<String> recipients;
     private int recipientIndex;
     private String price = "0";
     private EditBox priceInput;
     private Button sendButton;
+    private Button previousButton;
+    private Button nextButton;
 
     public TradeOfferScreen(String propertyId) {
         super(Component.translatable("menu.mineopoly.trade_offer_title"));
         this.propertyId = propertyId;
         String localName = net.minecraft.client.Minecraft.getInstance().player == null
                 ? "" : net.minecraft.client.Minecraft.getInstance().player.getGameProfile().name();
-        this.recipients = GameStatusHud.playerMarkers().stream()
-                .map(MinimapRenderer.PlayerMarker::username)
-                .filter(name -> !name.equalsIgnoreCase(localName))
-                .distinct()
-                .sorted(String.CASE_INSENSITIVE_ORDER)
-                .toList();
+        this.recipients = List.of();
+        refreshRecipients(localName);
     }
 
     @Override
@@ -43,9 +41,9 @@ public final class TradeOfferScreen extends Screen {
         int top = Math.max(4, (this.height - PANEL_HEIGHT) / 2);
         int halfButtonWidth = (panelWidth - 30) / 2;
 
-        Button previous = this.addRenderableWidget(Button.builder(Component.literal("<"), button -> selectRecipient(-1))
+        this.previousButton = this.addRenderableWidget(Button.builder(Component.literal("<"), button -> selectRecipient(-1))
                 .bounds(left + 12, top + 54, 26, BUTTON_HEIGHT).build());
-        Button next = this.addRenderableWidget(Button.builder(Component.literal(">"), button -> selectRecipient(1))
+        this.nextButton = this.addRenderableWidget(Button.builder(Component.literal(">"), button -> selectRecipient(1))
                 .bounds(left + panelWidth - 38, top + 54, 26, BUTTON_HEIGHT).build());
 
         this.priceInput = new EditBox(this.font, left + 48, top + 111, panelWidth - 96, BUTTON_HEIGHT,
@@ -66,13 +64,12 @@ public final class TradeOfferScreen extends Screen {
             if (this.minecraft != null) this.minecraft.setScreen(new PropertyManagementScreen(this.propertyId));
         }).bounds(left + 18 + halfButtonWidth, top + 145, halfButtonWidth, BUTTON_HEIGHT).build());
 
-        boolean hasRecipient = !this.recipients.isEmpty();
-        previous.active = hasRecipient;
-        next.active = hasRecipient;
+        updateRecipientButtons();
         updateSendButton();
     }
 
     private void selectRecipient(int offset) {
+        refreshRecipients(localPlayerName());
         if (this.recipients.isEmpty()) return;
         this.price = this.priceInput.getValue();
         this.recipientIndex = Math.floorMod(this.recipientIndex + offset, this.recipients.size());
@@ -89,7 +86,14 @@ public final class TradeOfferScreen extends Screen {
         }
     }
 
+    private void updateRecipientButtons() {
+        boolean hasRecipient = !this.recipients.isEmpty();
+        if (this.previousButton != null) this.previousButton.active = hasRecipient;
+        if (this.nextButton != null) this.nextButton.active = hasRecipient;
+    }
+
     private void sendOffer() {
+        refreshRecipients(localPlayerName());
         if (this.recipients.isEmpty() || this.minecraft == null || this.minecraft.player == null
                 || this.minecraft.player.connection == null) return;
         this.minecraft.player.connection.sendCommand("mineopoly game offertrade " + this.propertyId + " "
@@ -97,8 +101,41 @@ public final class TradeOfferScreen extends Screen {
         this.onClose();
     }
 
+    private String localPlayerName() {
+        return this.minecraft == null || this.minecraft.player == null
+                ? "" : this.minecraft.player.getGameProfile().name();
+    }
+
+    private void refreshRecipients(String localName) {
+        String selectedName = this.recipients.isEmpty() || this.recipientIndex >= this.recipients.size()
+                ? null : this.recipients.get(this.recipientIndex);
+        List<String> latest = GameStatusHud.playerMarkers().stream()
+                .map(MinimapRenderer.PlayerMarker::username)
+                .filter(name -> !name.equalsIgnoreCase(localName))
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+        if (latest.equals(this.recipients)) return;
+        this.recipients = latest;
+        if (selectedName != null) {
+            int selectedIndex = -1;
+            for (int index = 0; index < this.recipients.size(); index++) {
+                if (this.recipients.get(index).equalsIgnoreCase(selectedName)) {
+                    selectedIndex = index;
+                    break;
+                }
+            }
+            this.recipientIndex = Math.max(0, selectedIndex);
+        } else {
+            this.recipientIndex = 0;
+        }
+        this.updateRecipientButtons();
+        this.updateSendButton();
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        refreshRecipients(localPlayerName());
         graphics.fill(0, 0, this.width, this.height, 0x99000000);
         int panelWidth = Math.max(1, Math.min(PANEL_WIDTH, this.width - 12));
         int panelHeight = Math.min(PANEL_HEIGHT, Math.max(1, this.height - 8));
