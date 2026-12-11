@@ -11,7 +11,7 @@ public final class GameMenuScreen extends Screen {
     private static final int PANEL_WIDTH = 280;
     private static final int PANEL_HEIGHT = 270;
     private static final int BUTTON_HEIGHT = 20;
-    private static final int BUTTON_GAP = 6;
+    private static final int BUTTON_GAP = 4;
     private static final String[][] ACTIONS = {
             {"menu.mineopoly.status", "mineopoly game status"},
             {"menu.mineopoly.scoreboard", "mineopoly game scoreboard"},
@@ -27,7 +27,8 @@ public final class GameMenuScreen extends Screen {
             {"menu.mineopoly.jail", "@jail"},
             {"menu.mineopoly.start", "mineopoly game start"},
             {"menu.mineopoly.pause", "mineopoly game pause"},
-            {"menu.mineopoly.resume", "mineopoly game resume"}
+            {"menu.mineopoly.resume", "mineopoly game resume"},
+            {"menu.mineopoly.sessions", "@sessions"}
     };
 
     public GameMenuScreen() {
@@ -37,9 +38,11 @@ public final class GameMenuScreen extends Screen {
     @Override
     protected void init() {
         int panelWidth = Math.max(1, Math.min(PANEL_WIDTH, this.width - 12));
-        int buttonWidth = Math.max(1, (panelWidth - 36) / 2);
+        int buttonWidth = Math.max(1, (panelWidth - 28) / 2);
         int left = (this.width - panelWidth) / 2 + 12;
-        int firstY = Math.max(8, (this.height - PANEL_HEIGHT) / 2) + 54;
+        int panelHeight = Math.min(PANEL_HEIGHT, Math.max(1, this.height - 8));
+        int top = (this.height - panelHeight) / 2;
+        int firstY = top + 48;
 
         for (int index = 0; index < ACTIONS.length; index++) {
             int column = index % 2;
@@ -67,6 +70,12 @@ public final class GameMenuScreen extends Screen {
             if ("@properties".equals(command)) {
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(new PropertyManagementScreen());
+                }
+                return;
+            }
+            if ("@sessions".equals(command)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(new GameSessionsScreen());
                 }
                 return;
             }

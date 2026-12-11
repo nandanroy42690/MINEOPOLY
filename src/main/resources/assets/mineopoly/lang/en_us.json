@@ -72,5 +72,15 @@
   "menu.mineopoly.jail_footer": "The server checks whether each action is valid.",
   "menu.mineopoly.start": "Start game",
   "menu.mineopoly.pause": "Pause game",
-  "menu.mineopoly.resume": "Resume game"
+  "menu.mineopoly.resume": "Resume game",
+  "menu.mineopoly.sessions": "Game sessions",
+  "menu.mineopoly.sessions_title": "Game Sessions",
+  "menu.mineopoly.sessions_create": "Create lobby",
+  "menu.mineopoly.sessions_list": "List lobbies",
+  "menu.mineopoly.sessions_join": "Join game",
+  "menu.mineopoly.sessions_spectate": "Spectate",
+  "menu.mineopoly.sessions_id": "Session UUID",
+  "menu.mineopoly.sessions_hint": "Create a lobby or use an ID from the lobby list.",
+  "menu.mineopoly.sessions_id_hint": "Paste the full session ID",
+  "menu.mineopoly.sessions_footer": "The server checks lobby availability and access."
 }
