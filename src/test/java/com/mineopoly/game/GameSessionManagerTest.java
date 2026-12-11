@@ -655,6 +655,29 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void bundleTradeCanBeCounteredAndOnlyTheCurrentResponderCanAccept() {
+        var seeded = new OwnershipManager(players);
+        seeded.purchaseProperty("plains_1", host);
+        seeded.purchaseProperty("transport_1", host);
+        seeded.purchaseProperty("utility_1", guest);
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        seedSessionOwnership(sessions, lobby.id(), seeded);
+        sessions.start(lobby.id(), host);
+        var offer = sessions.offerTradeBundle(lobby.id(), host, guest,
+                List.of("plains_1", "transport_1"), List.of("utility_1"), 20);
+        assertEquals(guest, offer.responderId());
+
+        var counter = sessions.counterTrade(lobby.id(), guest,
+                List.of("plains_1"), List.of("utility_1"), 10);
+        assertEquals(host, counter.responderId());
+        assertThrows(IllegalStateException.class, () -> sessions.acceptTrade(lobby.id(), guest));
+        assertTrue(sessions.acceptTrade(lobby.id(), host).successful());
+        assertTrue(sessions.snapshots().get(0).ownerships().stream()
+                .anyMatch(asset -> asset.propertyId().equals("utility_1") && asset.ownerId().equals(host)));
+    }
+
+    @Test
     void unpaidRentBlocksTurnsUntilDebtorRaisesCashAndSettles() {
         MineopolySavedData saved = new MineopolySavedData();
         EconomyManager economy = new EconomyManager(players, saved);

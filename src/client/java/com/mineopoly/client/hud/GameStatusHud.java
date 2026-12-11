@@ -45,6 +45,8 @@ public final class GameStatusHud {
     private static String tradeProperty;
     private static int tradePrice;
     private static String tradeSeller;
+    private static String tradeSellerAssets = "";
+    private static String tradeBuyerAssets = "";
     private static String activeTradeKey;
     private static String openedTradeKey;
 
@@ -73,6 +75,8 @@ public final class GameStatusHud {
             tradeProperty = null;
             tradePrice = 0;
             tradeSeller = null;
+            tradeSellerAssets = "";
+            tradeBuyerAssets = "";
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
@@ -187,11 +191,17 @@ public final class GameStatusHud {
 
     private static void parseTrade(String encoded) {
         String[] parts = encoded.split("@", 3);
-        if (parts.length != 3 || !parts[0].matches("[a-z0-9_]+") || parts[2].isBlank()) return;
+        if (parts.length != 3 || parts[2].isBlank()) return;
+        String[] sides = parts[0].split("~", -1);
+        if (sides.length != 2 || !(sides[0].isEmpty() || sides[0].matches("[a-z0-9_,]+"))
+                || !(sides[1].isEmpty() || sides[1].matches("[a-z0-9_,]+"))) return;
         try {
             int price = Integer.parseInt(parts[1]);
             if (price < 0) return;
-            tradeProperty = parts[0];
+            tradeSellerAssets = sides[0];
+            tradeBuyerAssets = sides[1];
+            tradeProperty = sides[0].isEmpty() ? (sides[1].isEmpty() ? "cash" : sides[1].split(",")[0])
+                    : sides[0].split(",")[0];
             tradePrice = price;
             tradeSeller = parts[2].trim();
         } catch (NumberFormatException ignored) {
@@ -238,20 +248,20 @@ public final class GameStatusHud {
             return;
         }
 
-        String key = tradeProperty + "@" + tradePrice + "@" + tradeSeller;
+        String key = tradeSellerAssets + "~" + tradeBuyerAssets + "@" + tradePrice + "@" + tradeSeller;
         if (!key.equals(activeTradeKey)) {
             activeTradeKey = key;
             openedTradeKey = null;
         }
         if (client.screen instanceof TradeResponseScreen screen && screen.isAutomatic()) {
-            if (!screen.matchesOffer(tradeProperty, tradePrice, tradeSeller)) {
-                client.setScreen(new TradeResponseScreen(tradeProperty, tradePrice, tradeSeller));
+            if (!screen.matchesOffer(tradeSellerAssets, tradeBuyerAssets, tradePrice, tradeSeller)) {
+                client.setScreen(new TradeResponseScreen(tradeSellerAssets, tradeBuyerAssets, tradePrice, tradeSeller));
                 openedTradeKey = key;
             } else {
                 openedTradeKey = key;
             }
         } else if (client.screen == null && !key.equals(openedTradeKey)) {
-            client.setScreen(new TradeResponseScreen(tradeProperty, tradePrice, tradeSeller));
+            client.setScreen(new TradeResponseScreen(tradeSellerAssets, tradeBuyerAssets, tradePrice, tradeSeller));
             openedTradeKey = key;
         }
     }
@@ -266,6 +276,8 @@ public final class GameStatusHud {
         tradeProperty = null;
         tradePrice = 0;
         tradeSeller = null;
+        tradeSellerAssets = "";
+        tradeBuyerAssets = "";
         activeTradeKey = null;
         openedTradeKey = null;
     }

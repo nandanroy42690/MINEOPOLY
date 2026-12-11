@@ -157,7 +157,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|spectate|unwatch|status|scoreboard|leaderboard|assets|config|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|spectate|unwatch|status|scoreboard|leaderboard|assets|config|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|offerbundle|countertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -598,6 +598,17 @@ public final class MineopolyGameCommands {
                                                 .then(Commands.argument("buyer", EntityArgument.player())
                                                         .then(Commands.argument("price", IntegerArgumentType.integer(0))
                                                                 .executes(context -> offerTrade(context))))))
+                                .then(Commands.literal("offerbundle")
+                                        .then(Commands.argument("seller_assets", StringArgumentType.word())
+                                                .then(Commands.argument("buyer_assets", StringArgumentType.word())
+                                                        .then(Commands.argument("buyer", EntityArgument.player())
+                                                                .then(Commands.argument("price", IntegerArgumentType.integer(0))
+                                                                        .executes(MineopolyGameCommands::offerTradeBundle))))))
+                                .then(Commands.literal("countertrade")
+                                        .then(Commands.argument("seller_assets", StringArgumentType.word())
+                                                .then(Commands.argument("buyer_assets", StringArgumentType.word())
+                                                        .then(Commands.argument("price", IntegerArgumentType.integer(0))
+                                                                .executes(MineopolyGameCommands::counterTrade)))))
                                 .then(Commands.literal("accepttrade").executes(context -> tradeResponse(context, true)))
                                 .then(Commands.literal("declinetrade").executes(context -> tradeResponse(context, false)))
                                 .then(Commands.literal("settle").executes(context -> debtAction(context, false)))
@@ -881,6 +892,52 @@ public final class MineopolyGameCommands {
             source.sendFailure(Component.literal(exception.getMessage()));
             return 0;
         }
+    }
+
+    private static int offerTradeBundle(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID seller = source.getPlayerOrException().getUUID();
+            UUID buyer = EntityArgument.getPlayer(context, "buyer").getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(seller).orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var offer = manager.offerTradeBundle(session.id(), seller, buyer,
+                    parseAssetList(StringArgumentType.getString(context, "seller_assets")),
+                    parseAssetList(StringArgumentType.getString(context, "buyer_assets")),
+                    IntegerArgumentType.getInteger(context, "price"));
+            broadcastToSession(source, session, Component.literal("Trade proposal: "
+                    + offer.sellerAssets() + " for " + offer.buyerAssets() + " and " + offer.price()
+                    + " coins from " + playerLabel(MineopolyServer.getPlayerManager(source.getServer()), buyer)
+                    + ". Use the trade response screen or /mineopoly game countertrade <seller_assets|-> <buyer_assets|-> <buyer_pays_seller>."));
+            return 1;
+        } catch (Exception exception) { source.sendFailure(Component.literal(exception.getMessage())); return 0; }
+    }
+
+    private static int counterTrade(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID player = source.getPlayerOrException().getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(player).orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var offer = manager.counterTrade(session.id(), player,
+                    parseAssetList(StringArgumentType.getString(context, "seller_assets")),
+                    parseAssetList(StringArgumentType.getString(context, "buyer_assets")),
+                    IntegerArgumentType.getInteger(context, "price"));
+            broadcastToSession(source, session, Component.literal("Counteroffer: " + offer.sellerAssets() + " for "
+                    + offer.buyerAssets() + " and " + offer.price() + " coins. The other player can accept, decline, or counter."));
+            return 1;
+        } catch (Exception exception) { source.sendFailure(Component.literal(exception.getMessage())); return 0; }
+    }
+
+    private static java.util.List<String> parseAssetList(String raw) {
+        if (raw.equals("-")) return java.util.List.of();
+        return java.util.Arrays.stream(raw.split(",", -1)).map(String::trim).peek(asset -> {
+            if (asset.isEmpty()) throw new IllegalArgumentException("Asset lists use comma separated IDs, or '-' for none.");
+        }).distinct().toList();
     }
 
     private static int tradeResponse(

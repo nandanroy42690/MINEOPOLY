@@ -4,6 +4,7 @@ import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.economy.EconomyManager;
 import com.mineopoly.ownership.OwnershipManager;
 import com.mineopoly.player.MineopolyPlayerManager;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,37 @@ class PropertyTradeManagerTest {
         assertEquals(PropertyTradeManager.Outcome.TRADED, result.outcome());
         assertNull(result.payment());
         assertTrue(ownership.isOwnedBy("transport_1", buyer));
+    }
+
+    @Test
+    void bundleTradeTransfersSeveralAssetsInBothDirectionsAndNetCoins() {
+        ownership.purchaseProperty("plains_1", seller);
+        ownership.purchaseProperty("transport_1", seller);
+        ownership.purchaseProperty("utility_1", buyer);
+        int sellerBalance = economy.getBalance(seller).orElseThrow();
+        int buyerBalance = economy.getBalance(buyer).orElseThrow();
+
+        var result = trades.tradeBundle(List.of("plains_1", "transport_1"), List.of("utility_1"), seller, buyer, 75);
+
+        assertTrue(result.successful());
+        assertTrue(ownership.isOwnedBy("plains_1", buyer));
+        assertTrue(ownership.isOwnedBy("transport_1", buyer));
+        assertTrue(ownership.isOwnedBy("utility_1", seller));
+        assertEquals(sellerBalance + 75, economy.getBalance(seller).orElseThrow());
+        assertEquals(buyerBalance - 75, economy.getBalance(buyer).orElseThrow());
+    }
+
+    @Test
+    void bundleTradeRejectsDuplicateAndNonOwnedAssetsWithoutPartialTransfer() {
+        ownership.purchaseProperty("plains_1", seller);
+        ownership.purchaseProperty("utility_1", buyer);
+
+        assertEquals(PropertyTradeManager.Outcome.DUPLICATE_ASSET,
+                trades.tradeBundle(List.of("plains_1"), List.of("plains_1"), seller, buyer, 0).outcome());
+        assertEquals(PropertyTradeManager.Outcome.NOT_OWNER,
+                trades.tradeBundle(List.of("plains_1", "transport_1"), List.of(), seller, buyer, 0).outcome());
+        assertTrue(ownership.isOwnedBy("plains_1", seller));
+        assertTrue(ownership.isOwnedBy("utility_1", buyer));
     }
 
     @Test

@@ -16,14 +16,16 @@ import java.util.List;
 public final class TradeOfferScreen extends Screen {
 
     private static final int PANEL_WIDTH = 320;
-    private static final int PANEL_HEIGHT = 196;
+    private static final int PANEL_HEIGHT = 238;
     private static final int BUTTON_HEIGHT = 20;
     private final String propertyId;
     private List<String> recipients;
     private int recipientIndex;
     // Require an intentional amount so opening the screen cannot default to a free transfer.
     private String price = "";
+    private String buyerAssets = "-";
     private EditBox priceInput;
+    private EditBox buyerAssetsInput;
     private Button sendButton;
     private Button previousButton;
     private Button nextButton;
@@ -49,7 +51,12 @@ public final class TradeOfferScreen extends Screen {
         this.nextButton = this.addRenderableWidget(Button.builder(Component.literal(">"), button -> selectRecipient(1))
                 .bounds(left + panelWidth - 38, top + 54, 26, BUTTON_HEIGHT).build());
 
-        this.priceInput = new EditBox(this.font, left + 48, top + 111, panelWidth - 96, BUTTON_HEIGHT,
+        this.buyerAssetsInput = new EditBox(this.font, left + 18, top + 112, panelWidth - 36, BUTTON_HEIGHT,
+                Component.literal("Your assets (IDs, comma-separated; - for none)"));
+        this.buyerAssetsInput.setMaxLength(180);
+        this.buyerAssetsInput.setValue(this.buyerAssets);
+        this.addRenderableWidget(this.buyerAssetsInput);
+        this.priceInput = new EditBox(this.font, left + 48, top + 151, panelWidth - 96, BUTTON_HEIGHT,
                 Component.translatable("menu.mineopoly.trade_offer_payment"));
         this.priceInput.setMaxLength(10);
         this.priceInput.setFilter(value -> value.matches("\\d*"));
@@ -62,10 +69,10 @@ public final class TradeOfferScreen extends Screen {
 
         this.sendButton = this.addRenderableWidget(Button.builder(
                 Component.translatable("menu.mineopoly.trade_offer_send"), button -> sendOffer())
-                .bounds(left + 12, top + 145, halfButtonWidth, BUTTON_HEIGHT).build());
+                .bounds(left + 12, top + 185, halfButtonWidth, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.cancel"), button -> {
             if (this.minecraft != null) this.minecraft.setScreen(new PropertyManagementScreen(this.propertyId));
-        }).bounds(left + 18 + halfButtonWidth, top + 145, halfButtonWidth, BUTTON_HEIGHT).build());
+        }).bounds(left + 18 + halfButtonWidth, top + 185, halfButtonWidth, BUTTON_HEIGHT).build());
 
         updateRecipientButtons();
         updateSendButton();
@@ -75,6 +82,7 @@ public final class TradeOfferScreen extends Screen {
         refreshRecipients(localPlayerName());
         if (this.recipients.isEmpty()) return;
         this.price = this.priceInput.getValue();
+        this.buyerAssets = this.buyerAssetsInput.getValue();
         this.recipientIndex = Math.floorMod(this.recipientIndex + offset, this.recipients.size());
         this.rebuildWidgets();
     }
@@ -99,9 +107,18 @@ public final class TradeOfferScreen extends Screen {
         refreshRecipients(localPlayerName());
         if (this.recipients.isEmpty() || this.minecraft == null || this.minecraft.player == null
                 || this.minecraft.player.connection == null) return;
-        this.minecraft.player.connection.sendCommand("mineopoly game offertrade " + this.propertyId + " "
-                + this.recipients.get(this.recipientIndex) + " " + this.price);
+        String buyerAssets = normalizeAssets(this.buyerAssetsInput.getValue());
+        if (buyerAssets == null) return;
+        this.minecraft.player.connection.sendCommand("mineopoly game offerbundle " + this.propertyId + " "
+                + buyerAssets + " " + this.recipients.get(this.recipientIndex) + " " + this.price);
         this.onClose();
+    }
+
+    private static String normalizeAssets(String value) {
+        if (value.isBlank() || value.equals("-")) return "-";
+        String[] ids = value.trim().split(",", -1);
+        for (String id : ids) if (!id.trim().matches("[a-z0-9_]+")) return null;
+        return String.join(",", java.util.Arrays.stream(ids).map(String::trim).toList());
     }
 
     private String localPlayerName() {
@@ -158,6 +175,9 @@ public final class TradeOfferScreen extends Screen {
         graphics.drawCenteredString(this.font,
                 Component.translatable("menu.mineopoly.trade_offer_price_for", recipient),
                 this.width / 2, top + 94, 0xFFB9C9DE);
+        graphics.drawCenteredString(this.font, Component.literal("You also give IDs (comma-separated; - for none)"),
+                this.width / 2, top + 100, 0xFFB9C9DE);
+        graphics.drawCenteredString(this.font, Component.literal("Their coin payment"), this.width / 2, top + 142, 0xFFB9C9DE);
         graphics.drawCenteredString(this.font, Component.translatable("menu.mineopoly.trade_offer_footer"),
                 this.width / 2, top + panelHeight - 16, 0xFF8FA2B8);
         super.render(graphics, mouseX, mouseY, partialTick);

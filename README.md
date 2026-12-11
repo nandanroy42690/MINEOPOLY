@@ -60,6 +60,8 @@ The host can start or manage the session. Common commands include:
 | `/mineopoly game buildhotel <property>` | Upgrade a property |
 | `/mineopoly game mortgage <property>` | Mortgage a property |
 | `/mineopoly game offertrade <property> <buyer> <price>` | Offer a property trade |
+| `/mineopoly game offerbundle <seller_assets|-> <buyer_assets|-> <buyer> <coins>` | Offer several assets and a coin payment (comma-separated property IDs; `-` means none) |
+| `/mineopoly game countertrade <seller_assets|-> <buyer_assets|-> <coins>` | Counter the pending trade with revised asset and coin terms |
 | `/mineopoly game settle` | Pay a pending debt |
 | `/mineopoly game leave` | Leave a session |
 | `/mineopoly game pause` / `resume` | Pause or resume the session as host |
@@ -68,6 +70,8 @@ The host can start or manage the session. Common commands include:
 When the active player disconnects, their session pauses. If that player remains offline, the server automatically skips their turn after five minutes and resumes the game, provided no purchase, debt, trade, or auction is pending. A pending action blocks automatic skipping until it is resolved. The timeout countdown is held in server memory, so a server restart gives an offline active player a fresh five-minute grace period.
 
 Use `/mineopoly game` for the full in-game command summary. Game state and player/property data are persisted with the Minecraft world.
+
+Trade offers can include multiple properties on either side plus a coin payment from buyer to seller. The responding player can accept, decline, or counter; each counteroffer becomes the new proposal for the other player. Properties with buildings or mortgages cannot be included, and ownership and available funds are checked again when an offer is accepted.
 
 ## Verification status
 

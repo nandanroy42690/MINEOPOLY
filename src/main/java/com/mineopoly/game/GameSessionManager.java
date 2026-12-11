@@ -382,12 +382,57 @@ public final class GameSessionManager {
         return session.pendingTrade;
     }
 
+    public synchronized TradeOffer offerTradeBundle(UUID sessionId, UUID sellerId, UUID buyerId,
+                                                     java.util.List<String> sellerAssets,
+                                                     java.util.List<String> buyerAssets, int price) {
+        Session session = requireSession(sessionId);
+        requireActiveParticipant(session, sellerId);
+        requireActiveParticipant(session, buyerId);
+        requireNoPendingDebt(session);
+        if (session.pendingPurchase != null || hasOpenAuction(session))
+            throw new IllegalStateException("Resolve the pending property action before trading.");
+        if (session.pendingTrade != null) throw new IllegalStateException("A trade offer is already pending.");
+        if (sellerId.equals(buyerId)) throw new IllegalArgumentException("Cannot offer a trade to yourself.");
+        validateTradeBundle(session, sellerAssets, buyerAssets, sellerId, buyerId, price);
+        session.pendingTrade = TradeOffer.create(sellerAssets, buyerAssets, sellerId, buyerId, price, buyerId);
+        persist();
+        return session.pendingTrade;
+    }
+
+    /** Replaces the current terms with the responder's counteroffer; responsibility switches back. */
+    public synchronized TradeOffer counterTrade(UUID sessionId, UUID responderId,
+                                                 java.util.List<String> sellerAssets,
+                                                 java.util.List<String> buyerAssets, int price) {
+        Session session = requireSession(sessionId);
+        TradeOffer current = session.pendingTrade;
+        if (current == null || !current.responderId().equals(responderId))
+            throw new IllegalStateException("There is no trade offer awaiting your response.");
+        validateTradeBundle(session, sellerAssets, buyerAssets, current.sellerId(), current.buyerId(), price);
+        UUID nextResponder = responderId.equals(current.sellerId()) ? current.buyerId() : current.sellerId();
+        session.pendingTrade = TradeOffer.create(sellerAssets, buyerAssets, current.sellerId(), current.buyerId(),
+                price, nextResponder);
+        persist();
+        return session.pendingTrade;
+    }
+
+    private void validateTradeBundle(Session session, java.util.List<String> sellerAssets,
+                                     java.util.List<String> buyerAssets, UUID sellerId, UUID buyerId, int price) {
+        if (price < 0) throw new IllegalArgumentException("Trade price cannot be negative.");
+        if (sellerAssets == null || buyerAssets == null) throw new IllegalArgumentException("Trade asset lists cannot be empty.");
+        for (String asset : sellerAssets) if (!session.ownership.isOwnedBy(asset, sellerId))
+            throw new IllegalStateException("Seller does not own " + asset + ".");
+        for (String asset : buyerAssets) if (!session.ownership.isOwnedBy(asset, buyerId))
+            throw new IllegalStateException("Buyer does not own " + asset + ".");
+        new PropertyTradeManager(session.ownership, session.economy, session.development)
+                .validateBundle(sellerAssets, buyerAssets, sellerId, buyerId, price);
+    }
+
     public synchronized PropertyTradeManager.TradeResult acceptTrade(UUID sessionId, UUID buyerId) {
         Session session = requireSession(sessionId);
         TradeOffer offer = requireTradeOffer(session, buyerId);
         PropertyTradeManager.TradeResult result = new PropertyTradeManager(
-                session.ownership, session.economy, session.development).trade(offer.propertyId(), offer.sellerId(),
-                offer.buyerId(), offer.price());
+                session.ownership, session.economy, session.development).tradeBundle(
+                offer.sellerAssets(), offer.buyerAssets(), offer.sellerId(), offer.buyerId(), offer.price());
         if (result.successful() || result.outcome() != PropertyTradeManager.Outcome.PAYMENT_FAILED) {
             session.pendingTrade = null;
         }
@@ -408,7 +453,7 @@ public final class GameSessionManager {
     private TradeOffer requireTradeOffer(Session session, UUID buyerId) {
         Objects.requireNonNull(buyerId, "Buyer ID cannot be null");
         TradeOffer offer = session.pendingTrade;
-        if (offer == null || !offer.buyerId().equals(buyerId)) {
+        if (offer == null || !offer.responderId().equals(buyerId)) {
             throw new IllegalStateException("No trade offer is pending for this buyer.");
         }
         return offer;
@@ -926,7 +971,11 @@ public final class GameSessionManager {
         session.pendingTrade = snapshot.pendingTrade().orElse(null);
         if (session.pendingTrade != null && (!session.players.contains(session.pendingTrade.sellerId())
                 || !session.players.contains(session.pendingTrade.buyerId())
-                || !session.ownership.isOwnedBy(session.pendingTrade.propertyId(), session.pendingTrade.sellerId()))) {
+                || !session.players.contains(session.pendingTrade.responderId())
+                || session.pendingTrade.sellerAssets().stream().anyMatch(id ->
+                        !session.ownership.isOwnedBy(id, session.pendingTrade.sellerId()))
+                || session.pendingTrade.buyerAssets().stream().anyMatch(id ->
+                        !session.ownership.isOwnedBy(id, session.pendingTrade.buyerId())))) {
             throw new IllegalArgumentException("Saved trade offer is invalid");
         }
         session.auctions.restore(snapshot.auctions());
@@ -1218,18 +1267,36 @@ public final class GameSessionManager {
         }
     }
 
-    public record TradeOffer(String propertyId, UUID sellerId, UUID buyerId, int price) {
+    public record TradeOffer(String propertyId, UUID sellerId, UUID buyerId, int price,
+                             java.util.List<String> sellerAssets, java.util.List<String> buyerAssets, UUID responderId) {
         public static final Codec<TradeOffer> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(Codec.STRING.fieldOf("property_id").forGetter(TradeOffer::propertyId),
                         UUID_CODEC.fieldOf("seller_id").forGetter(TradeOffer::sellerId),
                         UUID_CODEC.fieldOf("buyer_id").forGetter(TradeOffer::buyerId),
                         Codec.intRange(0, Integer.MAX_VALUE).fieldOf("price")
-                                .forGetter(TradeOffer::price))
-                        .apply(instance, TradeOffer::new));
+                                .forGetter(TradeOffer::price),
+                        Codec.STRING.listOf().optionalFieldOf("seller_assets").forGetter(o -> Optional.of(o.sellerAssets())),
+                        Codec.STRING.listOf().optionalFieldOf("buyer_assets").forGetter(o -> Optional.of(o.buyerAssets())),
+                        UUID_CODEC.optionalFieldOf("responder_id").forGetter(o -> Optional.of(o.responderId())))
+                        .apply(instance, (property, seller, buyer, price, sellerAssets, buyerAssets, responder) ->
+                                new TradeOffer(property, seller, buyer, price,
+                                        sellerAssets.orElse(List.of(property)), buyerAssets.orElse(List.of()), responder.orElse(buyer))));
+        public TradeOffer(String propertyId, UUID sellerId, UUID buyerId, int price) {
+            this(propertyId, sellerId, buyerId, price, List.of(propertyId), List.of(), buyerId);
+        }
+        public static TradeOffer create(List<String> sellerAssets, List<String> buyerAssets,
+                                        UUID seller, UUID buyer, int price, UUID responder) {
+            String primary = sellerAssets.isEmpty() ? (buyerAssets.isEmpty() ? "cash" : buyerAssets.get(0)) : sellerAssets.get(0);
+            return new TradeOffer(primary, seller, buyer, price, List.copyOf(sellerAssets), List.copyOf(buyerAssets), responder);
+        }
         public TradeOffer {
             Objects.requireNonNull(propertyId, "Property ID cannot be null");
             Objects.requireNonNull(sellerId, "Seller ID cannot be null");
             Objects.requireNonNull(buyerId, "Buyer ID cannot be null");
+            sellerAssets = List.copyOf(sellerAssets);
+            buyerAssets = List.copyOf(buyerAssets);
+            Objects.requireNonNull(responderId, "Responder ID cannot be null");
+            if (!responderId.equals(sellerId) && !responderId.equals(buyerId)) throw new IllegalArgumentException("Invalid trade responder");
             if (sellerId.equals(buyerId) || price < 0) {
                 throw new IllegalArgumentException("Invalid trade offer");
             }

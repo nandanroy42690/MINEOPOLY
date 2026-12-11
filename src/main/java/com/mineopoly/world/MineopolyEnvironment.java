@@ -107,7 +107,7 @@ public final class MineopolyEnvironment {
         }
         if (session.tradeOffer().filter(offer -> offer.buyerId().equals(playerId)
                 || offer.sellerId().equals(playerId)).isPresent()) {
-            status.append(session.tradeOffer().orElseThrow().buyerId().equals(playerId)
+            status.append(session.tradeOffer().orElseThrow().responderId().equals(playerId)
                     ? " | Respond to the trade offer" : " | Trade offer sent; waiting for a reply");
             return;
         }
@@ -141,12 +141,14 @@ public final class MineopolyEnvironment {
             UUID playerId,
             MinecraftServer server
     ) {
-        session.tradeOffer().filter(offer -> offer.buyerId().equals(playerId)).ifPresent(offer -> {
-            String seller = MineopolyServer.getPlayerManager(server).getPlayer(offer.sellerId())
+        session.tradeOffer().filter(offer -> offer.responderId().equals(playerId)).ifPresent(offer -> {
+            UUID proposerId = offer.responderId().equals(offer.sellerId()) ? offer.buyerId() : offer.sellerId();
+            String proposer = MineopolyServer.getPlayerManager(server).getPlayer(proposerId)
                     .map(com.mineopoly.player.MineopolyPlayer::username)
                     .orElse("another player");
-            status.append(" | Trade: ").append(offer.propertyId()).append('@')
-                    .append(offer.price()).append('@').append(seller);
+            status.append(" | Trade: ").append(String.join(",", offer.sellerAssets())).append('~')
+                    .append(String.join(",", offer.buyerAssets())).append('@')
+                    .append(offer.price()).append('@').append(proposer);
         });
     }
 
