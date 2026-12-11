@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Set;
+import java.util.HashSet;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -32,6 +34,7 @@ public final class GameStatusHud {
     private static List<MinimapRenderer.PlayerMarker> playerMarkers = List.of();
     private static Map<Integer, Integer> propertyOwners = Map.of();
     private static Map<Integer, Integer> buildingLevels = Map.of();
+    private static Set<Integer> mortgagedTiles = Set.of();
 
     private GameStatusHud() {
     }
@@ -51,6 +54,7 @@ public final class GameStatusHud {
             playerMarkers = List.of();
             propertyOwners = Map.of();
             buildingLevels = Map.of();
+            mortgagedTiles = Set.of();
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
@@ -67,6 +71,8 @@ public final class GameStatusHud {
                     propertyOwners = parsePropertyOwners(field.substring("Owned: ".length()));
                 } else if (field.startsWith("Builds: ")) {
                     buildingLevels = parseBuildingLevels(field.substring("Builds: ".length()));
+                } else if (field.startsWith("Mortgages: ")) {
+                    mortgagedTiles = parseMortgagedTiles(field.substring("Mortgages: ".length()));
                 }
             }
             ticksRemaining = VISIBLE_TICKS;
@@ -141,6 +147,7 @@ public final class GameStatusHud {
         playerMarkers = List.of();
         propertyOwners = Map.of();
         buildingLevels = Map.of();
+        mortgagedTiles = Set.of();
     }
 
     public static List<MinimapRenderer.PlayerMarker> playerMarkers() {
@@ -158,6 +165,23 @@ public final class GameStatusHud {
 
     public static Map<Integer, Integer> buildingLevels() {
         return ticksRemaining > 0 ? buildingLevels : Map.of();
+    }
+
+    public static Set<Integer> mortgagedTiles() {
+        return ticksRemaining > 0 ? mortgagedTiles : Set.of();
+    }
+
+    private static Set<Integer> parseMortgagedTiles(String encoded) {
+        Set<Integer> tiles = new HashSet<>();
+        for (String entry : encoded.split(",")) {
+            try {
+                int tile = Integer.parseInt(entry);
+                if (tile >= 0 && tile < 44) tiles.add(tile);
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed mortgage entries from stale HUD snapshots.
+            }
+        }
+        return Set.copyOf(tiles);
     }
 
     private static Map<Integer, Integer> parseBuildingLevels(String encoded) {

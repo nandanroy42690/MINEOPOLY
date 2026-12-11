@@ -513,7 +513,22 @@ class GameSessionManagerTest {
                 manager.buildHouse(lobby.id(), host, "plains_1").outcome());
         assertTrue(manager.buildHouse(lobby.id(), host, "plains_2").successful());
         assertTrue(manager.mortgageAsset(lobby.id(), host, "transport_1").successful());
+        assertTrue(manager.sellBuilding(lobby.id(), host, "plains_1").successful());
+        assertTrue(manager.sellBuilding(lobby.id(), host, "plains_2").successful());
+        assertTrue(manager.mortgageAsset(lobby.id(), host, "plains_1").successful());
+        int mortgagedTile = PropertyBoardMapping.create(new BoardManager()).getAllMappings().entrySet()
+                .stream().filter(entry -> entry.getValue().id().equals("plains_1"))
+                .map(java.util.Map.Entry::getKey).findFirst().orElseThrow();
+        int mortgagedTransportTile = com.mineopoly.property.SpecialPropertyBoardMapping
+                .create(new BoardManager()).getAllMappings().entrySet()
+                .stream().filter(entry -> entry.getValue().id().equals("transport_1"))
+                .map(java.util.Map.Entry::getKey).findFirst().orElseThrow();
+        assertTrue(manager.getMortgagedPropertyTiles(lobby.id()).contains(mortgagedTile));
+        assertTrue(manager.getMortgagedPropertyTiles(lobby.id()).contains(mortgagedTransportTile));
+        assertTrue(manager.unmortgageAsset(lobby.id(), host, "plains_1").successful());
+        assertFalse(manager.getMortgagedPropertyTiles(lobby.id()).contains(mortgagedTile));
         assertTrue(manager.unmortgageAsset(lobby.id(), host, "transport_1").successful());
+        assertFalse(manager.getMortgagedPropertyTiles(lobby.id()).contains(mortgagedTransportTile));
     }
 
     @Test

@@ -104,7 +104,8 @@ public class MINEOPOLYClient implements ClientModInitializer {
 						GameStatusHud.playerMarkers(),
 						GameStatusHud.activeTurnUsername(),
 						GameStatusHud.propertyOwners(),
-						GameStatusHud.buildingLevels()
+						GameStatusHud.buildingLevels(),
+						GameStatusHud.mortgagedTiles()
 					);
 				}
 		);

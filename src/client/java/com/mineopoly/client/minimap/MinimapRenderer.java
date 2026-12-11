@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class MinimapRenderer {
 
@@ -314,6 +315,23 @@ public final class MinimapRenderer {
             Map<Integer, Integer> buildingLevels
     ) {
 
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, activeTurnUsername,
+                propertyOwners, buildingLevels, Set.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername,
+            Map<Integer, Integer> propertyOwners,
+            Map<Integer, Integer> buildingLevels,
+            Set<Integer> mortgagedTiles
+    ) {
+
         int cornerSize = boardSize / 8;
 
         int availableSpace =
@@ -353,7 +371,8 @@ public final class MinimapRenderer {
                     cornerSize,
                     i,
                     propertyOwners.get(i),
-                    buildingLevels.getOrDefault(i, 0)
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -384,7 +403,8 @@ public final class MinimapRenderer {
                     b - a,
                     i,
                     propertyOwners.get(i),
-                    buildingLevels.getOrDefault(i, 0)
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -415,7 +435,8 @@ public final class MinimapRenderer {
                     cornerSize,
                     i,
                     propertyOwners.get(i),
-                    buildingLevels.getOrDefault(i, 0)
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -446,7 +467,8 @@ public final class MinimapRenderer {
                     b - a,
                     i,
                     propertyOwners.get(i),
-                    buildingLevels.getOrDefault(i, 0)
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -526,7 +548,8 @@ public final class MinimapRenderer {
             int height,
             int index,
             Integer ownerColor,
-            int buildingLevel
+            int buildingLevel,
+            boolean mortgaged
     ) {
 
         int color = GROUP_COLORS[
@@ -589,6 +612,17 @@ public final class MinimapRenderer {
                             x + 2 + markerSize, y + height - 2 - offset, markerColor);
                 }
             }
+        }
+
+        if (mortgaged) {
+            int markerSize = Math.max(2, Math.min(5, Math.min(width, height) / 3));
+            int markerX = x + (width - markerSize) / 2;
+            int markerY = y + (height - markerSize) / 2;
+            graphics.fill(markerX - 1, markerY - 1, markerX + markerSize + 1, markerY + markerSize + 1,
+                    0xFF18202B);
+            graphics.fill(markerX, markerY, markerX + markerSize, markerY + markerSize, 0xFFC8D0D8);
+            graphics.fill(markerX + 1, markerY + 1, markerX + markerSize - 1, markerY + markerSize - 1,
+                    0xFF6D7886);
         }
     }
 

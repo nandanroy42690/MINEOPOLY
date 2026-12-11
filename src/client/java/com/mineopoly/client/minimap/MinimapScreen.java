@@ -55,7 +55,8 @@ public class MinimapScreen extends Screen {
                 GameStatusHud.playerMarkers(),
                 GameStatusHud.activeTurnUsername(),
                 GameStatusHud.propertyOwners(),
-                GameStatusHud.buildingLevels()
+                GameStatusHud.buildingLevels(),
+                GameStatusHud.mortgagedTiles()
         );
     }
 

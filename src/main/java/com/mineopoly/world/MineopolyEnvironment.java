@@ -102,6 +102,13 @@ public final class MineopolyEnvironment {
             first = false;
             status.append(development.getKey()).append('@').append(development.getValue());
         }
+        status.append(" | Mortgages: ");
+        first = true;
+        for (int tile : MineopolyServer.getGameSessionManager(server).getMortgagedPropertyTiles(session.id())) {
+            if (!first) status.append(',');
+            first = false;
+            status.append(tile);
+        }
     }
 
     private static void appendPlayerAction(

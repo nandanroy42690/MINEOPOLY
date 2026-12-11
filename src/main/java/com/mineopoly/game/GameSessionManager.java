@@ -12,6 +12,7 @@ import com.mineopoly.player.MineopolyPlayerManager;
 import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.PlayerPosition;
 import com.mineopoly.property.PropertyBoardMapping;
+import com.mineopoly.property.SpecialPropertyBoardMapping;
 import com.mineopoly.property.PropertyDevelopmentManager;
 import com.mineopoly.property.PropertyAuctionManager;
 import com.mineopoly.property.PurchasableRegistry;
@@ -24,6 +25,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,6 +61,7 @@ public final class GameSessionManager {
     private final OwnershipManager legacyOwnership;
     private final BoardManager board;
     private final PropertyBoardMapping propertyMapping;
+    private final SpecialPropertyBoardMapping specialPropertyMapping;
     private final Supplier<DiceManager> diceFactory;
     private final Function<List<UUID>, TurnManager> turnFactory;
     private final Map<UUID, Session> sessions = new LinkedHashMap<>();
@@ -99,6 +103,7 @@ public final class GameSessionManager {
         this.legacyOwnership = Objects.requireNonNull(ownership, "Ownership manager cannot be null");
         this.board = new BoardManager();
         this.propertyMapping = PropertyBoardMapping.create(board);
+        this.specialPropertyMapping = SpecialPropertyBoardMapping.create(board);
         this.diceFactory = Objects.requireNonNull(diceFactory, "Dice factory cannot be null");
         this.turnFactory = Objects.requireNonNull(turnFactory, "Turn factory cannot be null");
     }
@@ -677,6 +682,19 @@ public final class GameSessionManager {
             if (level > 0) levelsByTile.put(tileIndex, level);
         });
         return Collections.unmodifiableMap(levelsByTile);
+    }
+
+    /** Returns mortgaged properties for a session, keyed by board tile index. */
+    public synchronized Set<Integer> getMortgagedPropertyTiles(UUID sessionId) {
+        Session session = requireSession(sessionId);
+        Set<Integer> tiles = new LinkedHashSet<>();
+        propertyMapping.getAllMappings().forEach((tileIndex, property) -> {
+            if (session.development.isMortgaged(property.id())) tiles.add(tileIndex);
+        });
+        specialPropertyMapping.getAllMappings().forEach((tileIndex, property) -> {
+            if (session.development.isMortgaged(property.id())) tiles.add(tileIndex);
+        });
+        return Collections.unmodifiableSet(tiles);
     }
 
     public synchronized List<SessionView> getSessions() {
