@@ -25,10 +25,8 @@ public final class GameMenuScreen extends Screen {
             {"menu.mineopoly.accept_trade", "mineopoly game accepttrade"},
             {"menu.mineopoly.decline_trade", "mineopoly game declinetrade"},
             {"menu.mineopoly.jail", "@jail"},
-            {"menu.mineopoly.start", "mineopoly game start"},
-            {"menu.mineopoly.pause", "mineopoly game pause"},
-            {"menu.mineopoly.resume", "mineopoly game resume"},
-            {"menu.mineopoly.sessions", "@sessions"}
+            {"menu.mineopoly.sessions", "@sessions"},
+            {"menu.mineopoly.host_controls", "@host_controls"}
     };
 
     public GameMenuScreen() {
@@ -76,6 +74,12 @@ public final class GameMenuScreen extends Screen {
             if ("@sessions".equals(command)) {
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(new GameSessionsScreen());
+                }
+                return;
+            }
+            if ("@host_controls".equals(command)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(new HostControlsScreen());
                 }
                 return;
             }

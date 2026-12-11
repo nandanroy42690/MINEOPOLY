@@ -84,5 +84,12 @@
   "menu.mineopoly.sessions_id": "Session UUID",
   "menu.mineopoly.sessions_hint": "Create a lobby or use an ID from the lobby list.",
   "menu.mineopoly.sessions_id_hint": "Paste the full session ID",
-  "menu.mineopoly.sessions_footer": "The server checks lobby availability and access."
+  "menu.mineopoly.sessions_footer": "The server checks lobby availability and access.",
+  "menu.mineopoly.host_controls": "Host controls",
+  "menu.mineopoly.host_controls_title": "Game Host Controls",
+  "menu.mineopoly.host_controls_hint": "Manage the current game session",
+  "menu.mineopoly.host_controls_footer": "The server verifies host access for every action.",
+  "menu.mineopoly.skip_disconnected": "Skip disconnected player",
+  "menu.mineopoly.cancel_game": "End current game",
+  "menu.mineopoly.confirm_cancel": "Confirm end game"
 }
