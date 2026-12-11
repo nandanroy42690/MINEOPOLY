@@ -394,11 +394,7 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var turn = manager.playTurn(session.id(), playerId);
-                                        player.displayClientMessage(Component.literal("[ "
-                                                        + turn.diceRoll().firstDie() + " ]  +  [ "
-                                                        + turn.diceRoll().secondDie() + " ]  =  "
-                                                        + turn.diceRoll().total())
-                                                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), true);
+                                        broadcastDiceRoll(source, session, playerId, turn.diceRoll());
                                         int finalTile = manager.getPosition(session.id(), playerId).orElseThrow();
                                         String tokenMessage = moveTokenToTile(source, player, finalTile);
                                         String debtMessage = manager.getPendingDebt(session.id())
@@ -960,6 +956,28 @@ public final class MineopolyGameCommands {
         }
 
         broadcastSessionSnapshot(source, latest);
+    }
+
+    /** Shows the animated dice result to every online session member, not only the roller. */
+    private static void broadcastDiceRoll(
+            net.minecraft.commands.CommandSourceStack source,
+            GameSessionManager.SessionView session,
+            UUID rollerId,
+            com.mineopoly.game.DiceManager.DiceRoll roll
+    ) {
+        Component result = Component.literal("[ " + roll.firstDie() + " ]  +  [ "
+                + roll.secondDie() + " ]  =  " + roll.total())
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+        var latest = manager(source).get(session.id()).orElse(session);
+        var recipients = new java.util.HashSet<UUID>(latest.playerIds());
+        recipients.addAll(latest.spectatorIds());
+        recipients.add(rollerId);
+        for (UUID recipientId : recipients) {
+            var online = source.getServer().getPlayerList().getPlayer(recipientId);
+            if (online != null) {
+                online.displayClientMessage(result, true);
+            }
+        }
     }
 
     /** Sends a fresh compact score snapshot after a session event to all online members. */
