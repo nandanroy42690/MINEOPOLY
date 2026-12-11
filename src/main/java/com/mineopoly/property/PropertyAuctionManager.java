@@ -8,7 +8,7 @@ import com.mineopoly.player.MineopolyPlayer;
 import com.mineopoly.player.MineopolyPlayerManager;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,12 +17,13 @@ import java.util.Optional;
 
 /** Coordinates ascending auctions for unowned purchasable board assets. */
 public final class PropertyAuctionManager {
+    public static final long DEFAULT_AUCTION_DURATION_MILLIS = 60_000L;
     private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
     private static final Codec<Status> STATUS_CODEC = Codec.STRING.xmap(Status::valueOf, Status::name);
     private final MineopolyPlayerManager playerManager;
     private final OwnershipManager ownershipManager;
     private final EconomyManager economyManager;
-    private final Map<String, AuctionState> auctions = new HashMap<>();
+    private final Map<String, AuctionState> auctions = new LinkedHashMap<>();
 
     public PropertyAuctionManager(
             MineopolyPlayerManager playerManager,
@@ -42,6 +43,13 @@ public final class PropertyAuctionManager {
 
     /** Opens an auction for an explicit participant list, such as one game session. */
     public synchronized AuctionSnapshot startAuction(String propertyId, List<UUID> participantIds) {
+        return startAuction(propertyId, participantIds, System.currentTimeMillis());
+    }
+
+    /** Opens an auction using the supplied clock value, which also makes expiry deterministic in tests. */
+    public synchronized AuctionSnapshot startAuction(
+            String propertyId, List<UUID> participantIds, long nowMillis
+    ) {
         PurchasableRegistry.getById(propertyId);
         if (ownershipManager.isOwned(propertyId)) {
             throw new IllegalStateException("Owned assets cannot be auctioned");
@@ -59,7 +67,8 @@ public final class PropertyAuctionManager {
                 || participants.stream().anyMatch(id -> !playerManager.isRegistered(id))) {
             throw new IllegalArgumentException("Auction participants must be unique registered players");
         }
-        AuctionState auction = new AuctionState(propertyId, participants);
+        AuctionState auction = new AuctionState(propertyId, participants,
+                Math.addExact(nowMillis, DEFAULT_AUCTION_DURATION_MILLIS));
         auctions.put(propertyId, auction);
         return auction.snapshot();
     }
@@ -134,6 +143,29 @@ public final class PropertyAuctionManager {
         return auctions.values().stream().map(AuctionState::snapshot).toList();
     }
 
+    /** Removes an eliminated player from open auctions and clears their pending high bids. */
+    public synchronized void removeParticipant(UUID playerId) {
+        Objects.requireNonNull(playerId, "Player ID cannot be null");
+        for (AuctionState auction : auctions.values()) {
+            if (auction.status != Status.OPEN || !auction.participants.contains(playerId)) continue;
+            auction.participants = auction.participants.stream()
+                    .filter(participant -> !participant.equals(playerId)).toList();
+            if (playerId.equals(auction.highBidder)) {
+                auction.highBid = 0;
+                auction.highBidder = null;
+            }
+            if (auction.participants.isEmpty()) auction.status = Status.UNSOLD;
+        }
+    }
+
+    /** Closes all auctions whose persisted deadline has elapsed. */
+    public synchronized List<AuctionResult> completeExpiredAuctions(long nowMillis) {
+        return auctions.values().stream()
+                .filter(auction -> auction.status == Status.OPEN && auction.deadlineEpochMillis <= nowMillis)
+                .map(auction -> completeAuction(auction.propertyId))
+                .toList();
+    }
+
     /** Restores independently valid auction records and skips malformed entries. */
     public synchronized int restore(List<AuctionSnapshot> snapshots) {
         Objects.requireNonNull(snapshots, "Auction snapshots cannot be null");
@@ -152,7 +184,11 @@ public final class PropertyAuctionManager {
                         || auctions.containsKey(snapshot.propertyId())) {
                     continue;
                 }
-                AuctionState auction = new AuctionState(snapshot.propertyId(), snapshot.participants());
+                long deadline = snapshot.deadlineEpochMillis();
+                if (snapshot.status() == Status.OPEN && deadline <= 0) {
+                    deadline = System.currentTimeMillis() + DEFAULT_AUCTION_DURATION_MILLIS;
+                }
+                AuctionState auction = new AuctionState(snapshot.propertyId(), snapshot.participants(), deadline);
                 auction.highBid = snapshot.highBid();
                 auction.highBidder = snapshot.highBidder();
                 auction.status = snapshot.status();
@@ -175,17 +211,25 @@ public final class PropertyAuctionManager {
             List<UUID> participants,
             int highBid,
             UUID highBidder,
-            Status status
+            Status status,
+            long deadlineEpochMillis
     ) {
+        public AuctionSnapshot(String propertyId, List<UUID> participants, int highBid,
+                               UUID highBidder, Status status) {
+            this(propertyId, participants, highBid, highBidder, status, 0L);
+        }
+
         public static final Codec<AuctionSnapshot> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(Codec.STRING.fieldOf("property_id").forGetter(AuctionSnapshot::propertyId),
                         UUID_CODEC.listOf().fieldOf("participants").forGetter(AuctionSnapshot::participants),
                         Codec.INT.optionalFieldOf("high_bid", 0).forGetter(AuctionSnapshot::highBid),
                         UUID_CODEC.optionalFieldOf("high_bidder")
                                 .forGetter(auction -> Optional.ofNullable(auction.highBidder())),
-                        STATUS_CODEC.fieldOf("status").forGetter(AuctionSnapshot::status))
-                        .apply(instance, (property, participants, bid, bidder, status) ->
-                                new AuctionSnapshot(property, participants, bid, bidder.orElse(null), status)));
+                        STATUS_CODEC.fieldOf("status").forGetter(AuctionSnapshot::status),
+                        Codec.LONG.optionalFieldOf("deadline_epoch_millis", 0L)
+                                .forGetter(AuctionSnapshot::deadlineEpochMillis))
+                        .apply(instance, (property, participants, bid, bidder, status, deadline) ->
+                                new AuctionSnapshot(property, participants, bid, bidder.orElse(null), status, deadline)));
         public AuctionSnapshot {
             Objects.requireNonNull(propertyId, "Property ID cannot be null");
             participants = List.copyOf(participants);
@@ -226,18 +270,20 @@ public final class PropertyAuctionManager {
 
     private static final class AuctionState {
         private final String propertyId;
-        private final List<UUID> participants;
+        private List<UUID> participants;
+        private final long deadlineEpochMillis;
         private int highBid;
         private UUID highBidder;
         private Status status = Status.OPEN;
 
-        private AuctionState(String propertyId, List<UUID> participants) {
+        private AuctionState(String propertyId, List<UUID> participants, long deadlineEpochMillis) {
             this.propertyId = propertyId;
             this.participants = List.copyOf(participants);
+            this.deadlineEpochMillis = deadlineEpochMillis;
         }
 
         private AuctionSnapshot snapshot() {
-            return new AuctionSnapshot(propertyId, participants, highBid, highBidder, status);
+            return new AuctionSnapshot(propertyId, participants, highBid, highBidder, status, deadlineEpochMillis);
         }
     }
 }

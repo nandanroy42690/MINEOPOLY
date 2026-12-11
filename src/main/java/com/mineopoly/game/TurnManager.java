@@ -36,6 +36,9 @@ public final class TurnManager {
             new SpecialPropertyLandingManager();
     private int currentPlayerIndex;
     private int consecutiveDoubles;
+    private boolean rollAvailable = true;
+    private boolean explicitEndTurn;
+    private boolean rentWhileInJailAllowed = true;
 
     /** Creates turns in the registration order of the supplied players. */
     public TurnManager(MineopolyPlayerManager playerManager) {
@@ -107,6 +110,8 @@ public final class TurnManager {
         }
         if (eliminatedIndex == currentPlayerIndex) {
             currentPlayerIndex = findNextActiveIndex(eliminatedIndex);
+            consecutiveDoubles = 0;
+            rollAvailable = true;
         }
         return Optional.of(getCurrentPlayerId());
     }
@@ -126,8 +131,16 @@ public final class TurnManager {
         return consecutiveDoubles;
     }
 
+    /** Whether the active player may roll (or use an extra roll from doubles). */
+    public boolean canRoll() { return rollAvailable; }
+    public void enableExplicitEndTurn() { explicitEndTurn = true; }
+    public void setRentWhileInJailAllowed(boolean allowed) {
+        rentWhileInJailAllowed = allowed;
+    }
+
     public Snapshot snapshot() {
-        return new Snapshot(playerOrder, getCurrentPlayerId(), consecutiveDoubles,
+        return new Snapshot(playerOrder, getCurrentPlayerId(), consecutiveDoubles, rollAvailable,
+                explicitEndTurn,
                 eliminatedPlayers.stream().toList(), jailAttempts.entrySet().stream()
                         .map(entry -> new JailedPlayerSnapshot(entry.getKey(), entry.getValue())).toList(),
                 Optional.of(specialTileManager.cardSnapshot()));
@@ -151,6 +164,8 @@ public final class TurnManager {
         }
         turns.currentPlayerIndex = turns.playerOrder.indexOf(snapshot.currentPlayerId());
         turns.consecutiveDoubles = snapshot.consecutiveDoubles();
+        turns.rollAvailable = snapshot.rollAvailable();
+        turns.explicitEndTurn = snapshot.explicitEndTurn();
         for (JailedPlayerSnapshot jailed : snapshot.jailedPlayers()) {
             if (!turns.playerOrder.contains(jailed.playerId())
                     || turns.eliminatedPlayers.contains(jailed.playerId())
@@ -162,7 +177,8 @@ public final class TurnManager {
     }
 
     public record Snapshot(List<UUID> playerOrder, UUID currentPlayerId,
-                           int consecutiveDoubles, List<UUID> eliminatedPlayers,
+                           int consecutiveDoubles, boolean rollAvailable, boolean explicitEndTurn,
+                           List<UUID> eliminatedPlayers,
                            List<JailedPlayerSnapshot> jailedPlayers,
                            Optional<ChanceCommunityManager.Snapshot> cardDecks) {
         public static final Codec<Snapshot> CODEC = RecordCodecBuilder.create(instance ->
@@ -171,6 +187,10 @@ public final class TurnManager {
                         UUID_CODEC.fieldOf("current_player").forGetter(Snapshot::currentPlayerId),
                         Codec.INT.optionalFieldOf("consecutive_doubles", 0)
                                 .forGetter(Snapshot::consecutiveDoubles),
+                        Codec.BOOL.optionalFieldOf("roll_available", true)
+                                .forGetter(Snapshot::rollAvailable),
+                        Codec.BOOL.optionalFieldOf("explicit_end_turn", false)
+                                .forGetter(Snapshot::explicitEndTurn),
                         UUID_CODEC.listOf().optionalFieldOf("eliminated_players", List.of())
                                 .forGetter(Snapshot::eliminatedPlayers),
                         JailedPlayerSnapshot.CODEC.listOf().optionalFieldOf("jailed_players", List.of())
@@ -276,7 +296,8 @@ public final class TurnManager {
             throw new IllegalArgumentException("Position does not belong to the current player");
         }
         return new PropertyLandingManager(boardManager, propertyMapping,
-                ownershipManager, economyManager, developmentManager).resolve(position);
+                ownershipManager, economyManager, developmentManager,
+                ownerId -> rentWhileInJailAllowed || !isInJail(ownerId)).resolve(position);
     }
 
     /**
@@ -329,6 +350,9 @@ public final class TurnManager {
         }
 
         UUID activePlayerId = getCurrentPlayerId();
+        if (!rollAvailable) {
+            throw new IllegalStateException("End your turn before rolling again.");
+        }
         if (!activePlayerId.equals(position.getPlayerId())) {
             throw new IllegalArgumentException("Position does not belong to the current player");
         }
@@ -354,7 +378,7 @@ public final class TurnManager {
                 SpecialPropertyLandingManager.Result jailSpecial = specialPropertyLandingManager.resolve(
                         position, diceRoll.total(), boardManager, specialPropertyMapping,
                         ownershipManager, economyManager, developmentManager);
-                UUID nextPlayerId = advanceTurn();
+                UUID nextPlayerId = finishRoll(activePlayerId, false);
                 return new TurnResult(activePlayerId, diceRoll, Optional.empty(), jailLanding,
                         jailSpecial, true, false, consecutiveDoubles, Optional.empty(), nextPlayerId,
                         JailOutcome.STAYED, Optional.empty());
@@ -370,7 +394,7 @@ public final class TurnManager {
                 SpecialPropertyLandingManager.Result jailSpecial = specialPropertyLandingManager.resolve(
                         position, diceRoll.total(), boardManager, specialPropertyMapping,
                         ownershipManager, economyManager, developmentManager);
-                UUID nextPlayerId = advanceTurn();
+                UUID nextPlayerId = finishRoll(activePlayerId, false);
                 return new TurnResult(activePlayerId, diceRoll, Optional.empty(), jailLanding,
                         jailSpecial, true, false, consecutiveDoubles, Optional.empty(), nextPlayerId,
                         JailOutcome.BAIL_DUE, bailTransaction);
@@ -393,7 +417,7 @@ public final class TurnManager {
                     specialPropertyLandingManager.resolve(position, diceRoll.total(),
                             boardManager, specialPropertyMapping, ownershipManager, economyManager,
                             developmentManager);
-            UUID nextPlayerId = advanceTurn();
+            UUID nextPlayerId = finishRoll(activePlayerId, false);
             return new TurnResult(activePlayerId, diceRoll, Optional.empty(), landing,
                     specialProperty, true, false, consecutiveDoubles, Optional.empty(), nextPlayerId,
                     JailOutcome.SENT_TO_JAIL, Optional.empty());
@@ -425,7 +449,7 @@ public final class TurnManager {
         }
         boolean extraTurnGranted = diceRoll.isDoubles() && !specialTile.sentToJail() && !wasJailed;
         if (specialTile.sentToJail()) jailOutcome = JailOutcome.SENT_TO_JAIL;
-        UUID nextPlayerId = extraTurnGranted ? activePlayerId : advanceTurn();
+        UUID nextPlayerId = finishRoll(activePlayerId, extraTurnGranted);
         return new TurnResult(activePlayerId, diceRoll, Optional.of(movement), landing,
                 specialProperty, specialTile.sentToJail(), extraTurnGranted, consecutiveDoubles,
                 Optional.of(specialTile), nextPlayerId, jailOutcome, bailTransaction);
@@ -514,10 +538,27 @@ public final class TurnManager {
     /** Advances to the next player, wrapping to the first player after the last. */
     public UUID advanceTurn() {
         consecutiveDoubles = 0;
+        rollAvailable = true;
         if (getActivePlayerIds().size() <= 1) {
             return getCurrentPlayerId();
         }
         currentPlayerIndex = findNextActiveIndex(currentPlayerIndex);
         return getCurrentPlayerId();
+    }
+
+    /** Completes the active player's turn after all post-roll decisions are resolved. */
+    public UUID endTurn() {
+        if (rollAvailable) throw new IllegalStateException("Roll before ending your turn.");
+        return advanceTurn();
+    }
+
+    private UUID finishRoll(UUID playerId, boolean extraRoll) {
+        if (extraRoll) {
+            rollAvailable = true;
+            return playerId;
+        }
+        if (!explicitEndTurn) return advanceTurn();
+        rollAvailable = false;
+        return playerId;
     }
 }

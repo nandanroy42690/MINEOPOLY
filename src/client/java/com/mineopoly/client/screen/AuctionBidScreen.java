@@ -6,20 +6,50 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Submits a bid for the selected board asset; auction validity stays server-authoritative. */
+/** Live bid panel for an active auction; bids remain validated by the server. */
 public final class AuctionBidScreen extends Screen {
 
-    private static final int PANEL_WIDTH = 320;
-    private static final int PANEL_HEIGHT = 196;
+    private static final int PANEL_WIDTH = 340;
+    private static final int PANEL_HEIGHT = 226;
     private static final int BUTTON_HEIGHT = 20;
+    private final boolean automatic;
     private final String propertyId;
     private String amount = "";
+    private int highBid;
+    private long deadlineEpochMillis;
     private EditBox amountInput;
     private Button bidButton;
 
+    /** Opens the manual property-management bid screen. */
     public AuctionBidScreen(String propertyId) {
+        this(propertyId, 0, 0L, false);
+    }
+
+    /** Opens the automatically displayed panel for a timed auction. */
+    public AuctionBidScreen(String propertyId, int highBid, long deadlineEpochMillis) {
+        this(propertyId, highBid, deadlineEpochMillis, true);
+    }
+
+    private AuctionBidScreen(String propertyId, int highBid, long deadlineEpochMillis, boolean automatic) {
         super(Component.translatable("menu.mineopoly.auction_bid_title"));
         this.propertyId = propertyId;
+        this.highBid = Math.max(0, highBid);
+        this.deadlineEpochMillis = deadlineEpochMillis;
+        this.automatic = automatic;
+    }
+
+    public boolean matchesAuction(String propertyId, long deadlineEpochMillis) {
+        return this.propertyId.equals(propertyId) && this.deadlineEpochMillis == deadlineEpochMillis;
+    }
+
+    public boolean isAutomatic() {
+        return this.automatic;
+    }
+
+    public void updateAuction(int highBid, long deadlineEpochMillis) {
+        this.highBid = Math.max(0, highBid);
+        this.deadlineEpochMillis = deadlineEpochMillis;
+        if (this.amountInput != null) updateBidButton();
     }
 
     @Override
@@ -27,9 +57,21 @@ public final class AuctionBidScreen extends Screen {
         int panelWidth = Math.max(1, Math.min(PANEL_WIDTH, this.width - 12));
         int left = (this.width - panelWidth) / 2;
         int top = Math.max(4, (this.height - PANEL_HEIGHT) / 2);
+        int gap = 5;
+        int quickWidth = (panelWidth - 24 - gap * 2) / 3;
         int halfButtonWidth = (panelWidth - 30) / 2;
 
-        this.amountInput = new EditBox(this.font, left + 48, top + 91, panelWidth - 96, BUTTON_HEIGHT,
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 2),
+                button -> submitBid(highBid + 2))
+                .bounds(left + 12, top + 87, quickWidth, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 10),
+                button -> submitBid(highBid + 10))
+                .bounds(left + 12 + quickWidth + gap, top + 87, quickWidth, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 100),
+                button -> submitBid(highBid + 100))
+                .bounds(left + 12 + (quickWidth + gap) * 2, top + 87, quickWidth, BUTTON_HEIGHT).build());
+
+        this.amountInput = new EditBox(this.font, left + 48, top + 119, panelWidth - 96, BUTTON_HEIGHT,
                 Component.translatable("menu.mineopoly.auction_bid_amount"));
         this.amountInput.setMaxLength(10);
         this.amountInput.setFilter(value -> value.matches("\\d*"));
@@ -42,31 +84,39 @@ public final class AuctionBidScreen extends Screen {
 
         this.bidButton = this.addRenderableWidget(Button.builder(
                 Component.translatable("menu.mineopoly.auction_bid_submit"), button -> submitBid())
-                .bounds(left + 12, top + 129, halfButtonWidth, BUTTON_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.cancel"), button -> {
-            if (this.minecraft != null) this.minecraft.setScreen(new PropertyManagementScreen(this.propertyId));
-        }).bounds(left + 18 + halfButtonWidth, top + 129, halfButtonWidth, BUTTON_HEIGHT).build());
+                .bounds(left + 12, top + 151, halfButtonWidth, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.cancel"), button -> closePanel())
+                .bounds(left + 18 + halfButtonWidth, top + 151, halfButtonWidth, BUTTON_HEIGHT).build());
         updateBidButton();
     }
 
     private void updateBidButton() {
         if (this.bidButton == null) return;
         try {
-            this.bidButton.active = Integer.parseInt(this.amount) > 0;
+            this.bidButton.active = Integer.parseInt(this.amount) > this.highBid;
         } catch (NumberFormatException exception) {
             this.bidButton.active = false;
         }
     }
 
     private void submitBid() {
-        if (this.minecraft == null || this.minecraft.player == null || this.minecraft.player.connection == null) return;
         try {
-            if (Integer.parseInt(this.amount) <= 0) return;
-        } catch (NumberFormatException exception) {
-            return;
+            submitBid(Integer.parseInt(this.amount));
+        } catch (NumberFormatException ignored) {
+            // Empty or oversized values are ignored; the submit button is disabled for invalid text.
         }
-        this.minecraft.player.connection.sendCommand("mineopoly game bid " + this.propertyId + " " + this.amount);
-        this.onClose();
+    }
+
+    private void submitBid(int bid) {
+        if (this.minecraft == null || this.minecraft.player == null || this.minecraft.player.connection == null
+                || bid <= this.highBid || bid <= 0) return;
+        this.minecraft.player.connection.sendCommand("mineopoly game bid " + this.propertyId + " " + bid);
+    }
+
+    private void closePanel() {
+        if (this.minecraft == null) return;
+        if (!this.automatic) this.minecraft.setScreen(new PropertyManagementScreen(this.propertyId));
+        else this.minecraft.setScreen(null);
     }
 
     @Override
@@ -79,14 +129,33 @@ public final class AuctionBidScreen extends Screen {
 
         graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xEE172131);
         graphics.fill(left, top, left + panelWidth, top + 2, 0xFFFFD45C);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 10, 0xFFFFFFFF);
+        graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 8, 0xFFFFFFFF);
         graphics.drawCenteredString(this.font,
                 Component.translatable("menu.mineopoly.auction_bid_asset", this.propertyId),
-                this.width / 2, top + 37, 0xFFE8EDF5);
-        graphics.drawCenteredString(this.font, Component.translatable("menu.mineopoly.auction_bid_hint"),
-                this.width / 2, top + 61, 0xFFB9C9DE);
+                this.width / 2, top + 30, 0xFFE8EDF5);
+        graphics.drawCenteredString(this.font,
+                Component.translatable("menu.mineopoly.auction_current_bid", this.highBid),
+                this.width / 2, top + 47, 0xFFFFD45C);
+
+        if (this.deadlineEpochMillis > 0) {
+            long remainingMillis = Math.max(0L, this.deadlineEpochMillis - System.currentTimeMillis());
+            long seconds = (remainingMillis + 999L) / 1000L;
+            graphics.drawCenteredString(this.font,
+                    Component.translatable("menu.mineopoly.auction_time_left", seconds),
+                    this.width / 2, top + 63, seconds <= 10 ? 0xFFFF7777 : 0xFFE8EDF5);
+            int barLeft = left + 12;
+            int barTop = top + 76;
+            int barWidth = panelWidth - 24;
+            float fraction = Math.max(0.0F, Math.min(1.0F,
+                    remainingMillis / (float) com.mineopoly.property.PropertyAuctionManager
+                            .DEFAULT_AUCTION_DURATION_MILLIS));
+            graphics.fill(barLeft, barTop, barLeft + barWidth, barTop + 5, 0xFF3A4656);
+            int color = fraction > 0.5F ? 0xFF57C887 : fraction > 0.2F ? 0xFFFFC857 : 0xFFFF6868;
+            graphics.fill(barLeft, barTop, barLeft + Math.round(barWidth * fraction), barTop + 5, color);
+        }
+
         graphics.drawCenteredString(this.font, Component.translatable("menu.mineopoly.auction_bid_footer"),
-                this.width / 2, top + panelHeight - 16, 0xFF8FA2B8);
+                this.width / 2, top + panelHeight - 14, 0xFF8FA2B8);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

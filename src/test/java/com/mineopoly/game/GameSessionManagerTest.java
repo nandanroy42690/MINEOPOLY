@@ -360,7 +360,7 @@ class GameSessionManagerTest {
     }
 
     @Test
-    void activeSessionRollResolvesLandingAndAdvancesItsOwnTurn() {
+    void activeSessionRollResolvesLandingAndWaitsForExplicitEndTurn() {
         MineopolySavedData saved = new MineopolySavedData();
         for (var player : players.getPlayers()) saved.savePlayer(player);
         EconomyManager economy = new EconomyManager(players, saved);
@@ -381,11 +381,13 @@ class GameSessionManagerTest {
 
         assertEquals(5, result.movement().orElseThrow().movement().destinationIndex());
         assertEquals(PropertyLandingManager.Outcome.RENT_PAID, result.landing().outcome());
-        assertEquals(guest, result.nextPlayerId());
+        assertEquals(host, result.nextPlayerId());
         assertEquals(5, gameplay.getPosition(lobby.id(), host).orElseThrow());
-        assertEquals(guest, gameplay.get(lobby.id()).orElseThrow().currentPlayerId());
+        assertEquals(host, gameplay.get(lobby.id()).orElseThrow().currentPlayerId());
+        assertFalse(gameplay.get(lobby.id()).orElseThrow().canRoll());
         assertEquals(MineopolyPlayer.STARTING_BALANCE - result.landing().transaction().amount(),
                 gameplay.getBalance(lobby.id(), host).orElseThrow());
+        assertEquals(guest, gameplay.endTurn(lobby.id(), host).currentPlayerId());
     }
 
     @Test
@@ -413,7 +415,8 @@ class GameSessionManagerTest {
         assertEquals(1, restartedServer.restore(restoredData.getGameSessions()));
         var restored = restartedServer.get(lobby.id()).orElseThrow();
         assertEquals(GameStatus.PAUSED, restored.status());
-        assertEquals(guest, restored.currentPlayerId());
+        assertEquals(host, restored.currentPlayerId());
+        assertFalse(restored.canRoll());
         assertEquals(5, restored.playerPositions().get(host));
         assertEquals(PropertyBoardMapping.create(new BoardManager()).getPropertyForTile(5).id(),
                 restored.purchaseOffer().orElseThrow().propertyId());
@@ -532,6 +535,94 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void hostCanConfigureLobbyRulesAndTheyPersistAcrossRestart() {
+        MineopolySavedData saved = new MineopolySavedData();
+        players.getPlayers().forEach(saved::savePlayer);
+        var manager = new GameSessionManager(players, new EconomyManager(players, saved),
+                new OwnershipManager(players, saved), saved);
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+
+        var rules = manager.configureRule(lobby.id(), host, GameRules.Option.MORTGAGING, false);
+        rules = manager.configureRule(lobby.id(), host, GameRules.Option.AUCTIONS, false);
+        rules = manager.configureRule(lobby.id(), host, GameRules.Option.RENT_WHILE_IN_JAIL, false);
+        assertEquals(new GameRules(false, false, false), rules);
+        assertThrows(IllegalStateException.class, () -> manager.configureRule(
+                lobby.id(), guest, GameRules.Option.AUCTIONS, true));
+
+        var encoded = MineopolySavedData.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow();
+        var restoredData = MineopolySavedData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        var restored = new GameSessionManager(players, new EconomyManager(players, restoredData),
+                new OwnershipManager(players, restoredData), restoredData);
+        assertEquals(1, restored.restore(restoredData.getGameSessions()));
+        assertEquals(new GameRules(false, false, false), restored.getRules(lobby.id()));
+        restored.start(lobby.id(), host);
+        assertThrows(IllegalStateException.class, () -> restored.configureRule(
+                lobby.id(), host, GameRules.Option.AUCTIONS, true));
+    }
+
+    @Test
+    void disabledMortgageAndAuctionRulesAreEnforcedWithoutDiscardingPurchaseOffer() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        ownership.purchaseProperty("transport_1", host);
+        AtomicInteger die = new AtomicInteger();
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> die.getAndIncrement() == 0 ? 2 : 3));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
+        manager.configureRule(lobby.id(), host, GameRules.Option.MORTGAGING, false);
+        manager.configureRule(lobby.id(), host, GameRules.Option.AUCTIONS, false);
+        manager.start(lobby.id(), host);
+
+        assertThrows(IllegalStateException.class,
+                () -> manager.mortgageAsset(lobby.id(), host, "transport_1"));
+        manager.playTurn(lobby.id(), host);
+        var offer = manager.getPendingPurchase(lobby.id());
+        assertNotNull(offer);
+        assertThrows(IllegalStateException.class, () -> manager.auctionPendingProperty(lobby.id(), host));
+        assertEquals(offer, manager.getPendingPurchase(lobby.id()));
+        assertEquals(offer.propertyId(), manager.buyPendingProperty(lobby.id(), host).propertyId());
+    }
+
+    @Test
+    void disabledJailRentRulePreventsRentCollectionByJailedOwner() {
+        MineopolySavedData saved = new MineopolySavedData();
+        EconomyManager economy = new EconomyManager(players, saved);
+        OwnershipManager ownership = new OwnershipManager(players, saved);
+        String propertyId = PropertyBoardMapping.create(new BoardManager()).getPropertyForTile(5).id();
+        ownership.purchaseProperty(propertyId, host);
+        AtomicInteger die = new AtomicInteger();
+        int[] values = {2, 2, 3, 3, 4, 4, 2, 3};
+        var manager = new GameSessionManager(players, economy, ownership, saved,
+                () -> new DiceManager(() -> values[die.getAndIncrement()]));
+        var lobby = manager.create(host);
+        manager.join(lobby.id(), guest);
+        seedSessionOwnership(manager, lobby.id(), ownership);
+        manager.configureRule(lobby.id(), host, GameRules.Option.RENT_WHILE_IN_JAIL, false);
+        manager.start(lobby.id(), host);
+
+        manager.playTurn(lobby.id(), host);
+        if (manager.getPendingPurchase(lobby.id()) != null) {
+            manager.buyPendingProperty(lobby.id(), host);
+        }
+        manager.playTurn(lobby.id(), host);
+        var jailed = manager.playTurn(lobby.id(), host);
+        assertEquals(TurnManager.JailOutcome.SENT_TO_JAIL, jailed.jailOutcome());
+        int ownerBalance = manager.getBalance(lobby.id(), host).orElseThrow();
+        int visitorBalance = manager.getBalance(lobby.id(), guest).orElseThrow();
+        manager.endTurn(lobby.id(), host);
+
+        var landing = manager.playTurn(lobby.id(), guest).landing();
+
+        assertEquals(PropertyLandingManager.Outcome.OWNER_IN_JAIL, landing.outcome());
+        assertEquals(ownerBalance, manager.getBalance(lobby.id(), host).orElseThrow());
+        assertEquals(visitorBalance, manager.getBalance(lobby.id(), guest).orElseThrow());
+    }
+
+    @Test
     void tradeRequiresBuyerAcceptanceAndPendingOfferSurvivesRestartCodec() {
         MineopolySavedData saved = new MineopolySavedData();
         players.getPlayers().forEach(saved::savePlayer);
@@ -561,6 +652,29 @@ class GameSessionManagerTest {
                 .anyMatch(asset -> asset.propertyId().equals("plains_1") && asset.ownerId().equals(guest)));
         assertEquals(MineopolyPlayer.STARTING_BALANCE - 100,
                 restoredManager.getBalance(lobby.id(), guest).orElseThrow());
+    }
+
+    @Test
+    void bundleTradeCanBeCounteredAndOnlyTheCurrentResponderCanAccept() {
+        var seeded = new OwnershipManager(players);
+        seeded.purchaseProperty("plains_1", host);
+        seeded.purchaseProperty("transport_1", host);
+        seeded.purchaseProperty("utility_1", guest);
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        seedSessionOwnership(sessions, lobby.id(), seeded);
+        sessions.start(lobby.id(), host);
+        var offer = sessions.offerTradeBundle(lobby.id(), host, guest,
+                List.of("plains_1", "transport_1"), List.of("utility_1"), 20);
+        assertEquals(guest, offer.responderId());
+
+        var counter = sessions.counterTrade(lobby.id(), guest,
+                List.of("plains_1"), List.of("utility_1"), 10);
+        assertEquals(host, counter.responderId());
+        assertThrows(IllegalStateException.class, () -> sessions.acceptTrade(lobby.id(), guest));
+        assertTrue(sessions.acceptTrade(lobby.id(), host).successful());
+        assertTrue(sessions.snapshots().get(0).ownerships().stream()
+                .anyMatch(asset -> asset.propertyId().equals("utility_1") && asset.ownerId().equals(host)));
     }
 
     @Test
@@ -631,6 +745,23 @@ class GameSessionManagerTest {
     }
 
     @Test
+    void anyActivePlayerCanVoluntarilyDeclareBankruptcyOutsideTheirTurn() {
+        var lobby = sessions.create(host);
+        sessions.join(lobby.id(), guest);
+        sessions.start(lobby.id(), host);
+
+        var result = sessions.declareVoluntaryBankruptcy(lobby.id(), guest);
+
+        assertTrue(result.successful());
+        assertEquals(host, sessions.get(lobby.id()).orElseThrow().winnerId());
+        assertEquals(GameStatus.FINISHED, sessions.get(lobby.id()).orElseThrow().status());
+        assertTrue(sessions.getForPlayer(guest).isEmpty());
+        assertEquals(List.of(host), sessions.get(lobby.id()).orElseThrow().playerIds());
+        assertThrows(IllegalStateException.class,
+                () -> sessions.declareVoluntaryBankruptcy(lobby.id(), guest));
+    }
+
+    @Test
     void thirdFailedJailAttemptCreatesPersistedBailDebtAndSettlementReleasesPlayer() {
         MineopolySavedData saved = new MineopolySavedData();
         EconomyManager economy = new EconomyManager(players, saved);
@@ -657,11 +788,20 @@ class GameSessionManagerTest {
         seedSessionBalance(manager, lobby.id(), host, 0);
         manager.resume(lobby.id(), host);
 
+        manager.endTurn(lobby.id(), host);
         manager.playTurn(lobby.id(), guest);
+        if (manager.getPendingPurchase(lobby.id()) != null) manager.buyPendingProperty(lobby.id(), guest);
+        manager.endTurn(lobby.id(), guest);
         manager.playTurn(lobby.id(), host);
+        manager.endTurn(lobby.id(), host);
         manager.playTurn(lobby.id(), guest);
+        if (manager.getPendingPurchase(lobby.id()) != null) manager.buyPendingProperty(lobby.id(), guest);
+        manager.endTurn(lobby.id(), guest);
         manager.playTurn(lobby.id(), host);
+        manager.endTurn(lobby.id(), host);
         manager.playTurn(lobby.id(), guest);
+        if (manager.getPendingPurchase(lobby.id()) != null) manager.buyPendingProperty(lobby.id(), guest);
+        manager.endTurn(lobby.id(), guest);
         var bailTurn = manager.playTurn(lobby.id(), host);
 
         assertEquals(TurnManager.JailOutcome.BAIL_DUE, bailTurn.jailOutcome());

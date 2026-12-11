@@ -3,10 +3,13 @@ package com.mineopoly.command;
 import com.mineopoly.game.GameSessionManager;
 import com.mineopoly.data.MineopolySavedData;
 import com.mineopoly.server.MineopolyServer;
+import com.mineopoly.property.PropertyRegistry;
+import com.mineopoly.property.SpecialPropertyRegistry;
 import com.mineopoly.world.MineopolyWorldConfig;
 import com.mineopoly.world.MineopolyWorldManager;
 import com.mineopoly.world.MineopolyDimension;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
@@ -154,7 +157,7 @@ public final class MineopolyGameCommands {
                                 .executes(context -> {
                                     var source = context.getSource();
                                     source.sendSuccess(() -> Component.literal(
-                                            "/mineopoly game create|list|join|spectate|unwatch|status|scoreboard|leaderboard|assets|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
+                                            "/mineopoly game create|list|join|spectate|unwatch|status|scoreboard|leaderboard|assets|config|start|roll|buy|auction|bid|closeauction|buildhouse|buildhotel|sellbuilding|mortgage|unmortgage|offertrade|offerbundle|countertrade|accepttrade|declinetrade|settle|bankrupt|pause|resume|leave|finish|cancel")
                                             .withStyle(ChatFormatting.YELLOW), false);
                                     return 1;
                                 })
@@ -164,8 +167,9 @@ public final class MineopolyGameCommands {
                                         var session = manager(source).create(
                                                 source.getPlayerOrException().getUUID());
                                         source.sendSuccess(() -> Component.literal(
-                                                "Game lobby created. Join with /mineopoly game join "
-                                                        + session.id()).withStyle(ChatFormatting.GREEN), false);
+                                                "Game lobby created. Use /mineopoly game list to get its game number. "
+                                                        + "Other players can join using that number.")
+                                                .withStyle(ChatFormatting.GREEN), false);
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -177,7 +181,8 @@ public final class MineopolyGameCommands {
                                                 .executes(context -> {
                                                     var source = context.getSource();
                                                     try {
-                                                        UUID id = UUID.fromString(StringArgumentType.getString(context, "session"));
+                                                        UUID id = resolveListedSession(manager(source),
+                                                                StringArgumentType.getString(context, "session"));
                                                         var session = manager(source).join(id,
                                                                 source.getPlayerOrException().getUUID());
                                                         UUID joiningId = source.getPlayerOrException().getUUID();
@@ -195,7 +200,8 @@ public final class MineopolyGameCommands {
                                                 .executes(context -> {
                                                     var source = context.getSource();
                                                     try {
-                                                        UUID id = UUID.fromString(StringArgumentType.getString(context, "session"));
+                                                        UUID id = resolveListedSession(manager(source),
+                                                                StringArgumentType.getString(context, "session"));
                                                         UUID viewer = source.getPlayerOrException().getUUID();
                                                         var session = manager(source).spectate(id, viewer);
                                                         broadcastToSession(source, session, Component.literal(
@@ -227,14 +233,23 @@ public final class MineopolyGameCommands {
                                 }))
                                 .then(Commands.literal("list").executes(context -> {
                                     var source = context.getSource();
-                                    var all = manager(source).getSessions();
+                                    var all = manager(source).getSessions().stream()
+                                            .filter(session -> session.status() == com.mineopoly.game.GameStatus.WAITING
+                                                    || session.status() == com.mineopoly.game.GameStatus.READY
+                                                    || session.status() == com.mineopoly.game.GameStatus.IN_PROGRESS
+                                                    || session.status() == com.mineopoly.game.GameStatus.PAUSED)
+                                            .toList();
                                     if (all.isEmpty()) {
                                         source.sendSuccess(() -> Component.literal("No MINEOPOLY game lobbies."), false);
                                     } else {
-                                        all.forEach(session -> source.sendSuccess(
-                                                () -> Component.literal(session.id() + "  "
-                                                        + session.status() + "  players: "
-                                                        + session.playerIds().size()), false));
+                                        for (int i = 0; i < all.size(); i++) {
+                                            var session = all.get(i);
+                                            int gameNumber = i + 1;
+                                            source.sendSuccess(() -> Component.literal("Game " + gameNumber + " — "
+                                                    + session.status().displayName().toLowerCase(java.util.Locale.ROOT)
+                                                    + ", players: " + session.playerIds().size()
+                                                    + ". Join: /mineopoly game join " + gameNumber), false);
+                                        }
                                     }
                                     return all.size();
                                 }))
@@ -261,7 +276,7 @@ public final class MineopolyGameCommands {
                                         var players = MineopolyServer.getPlayerManager(source.getServer());
                                         var manager = manager(source);
                                         source.sendSuccess(() -> Component.literal("MINEOPOLY scoreboard | "
-                                                + session.status()).withStyle(ChatFormatting.GOLD), false);
+                                                + session.status().displayName()).withStyle(ChatFormatting.GOLD), false);
                                         for (UUID id : session.playerIds()) {
                                             String name = playerLabel(players, id);
                                             Integer position = session.playerPositions().get(id);
@@ -329,8 +344,8 @@ public final class MineopolyGameCommands {
                                                                 state -> state, (first, second) -> second));
                                         var assets = com.mineopoly.property.PurchasableRegistry.getAll().stream()
                                                 .filter(asset -> ownedPropertyIds.contains(asset.id())).toList();
-                                        source.sendSuccess(() -> Component.literal("Your properties in game "
-                                                + session.id()).withStyle(ChatFormatting.GOLD), false);
+                                        source.sendSuccess(() -> Component.literal("Your properties")
+                                                .withStyle(ChatFormatting.GOLD), false);
                                         if (assets.isEmpty()) {
                                             source.sendSuccess(() -> Component.literal("You own no properties."), false);
                                         }
@@ -350,6 +365,11 @@ public final class MineopolyGameCommands {
                                         return 0;
                                     }
                                 }))
+                                .then(Commands.literal("config")
+                                        .executes(context -> showGameRules(context))
+                                        .then(Commands.argument("rule", StringArgumentType.word())
+                                                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                                        .executes(context -> configureGameRule(context)))))
                                 .then(Commands.literal("start").executes(context -> hostAction(context,
                                         GameSessionManager::start, "started")))
                                 .then(Commands.literal("pause").executes(context -> hostAction(context,
@@ -438,23 +458,40 @@ public final class MineopolyGameCommands {
                                                         + " → " + (movement.movement().destinationIndex() + 1)
                                                         + " (" + movement.movement().distance() + " spaces)")
                                                 .orElse(" | no movement");
-                                        String message = "Dice: " + turn.diceRoll().firstDie()
+                                        String message = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId)
+                                                + " rolled " + turn.diceRoll().firstDie()
                                                 + " + " + turn.diceRoll().secondDie()
-                                                + " | position: " + manager.getPosition(session.id(), playerId).orElseThrow()
-                                                + tokenMessage
-                                                + " | landing: " + turn.landing().outcome()
-                                                + " | special property: " + turn.specialProperty().outcome()
-                                                + " | next: " + playerLabel(
-                                                        MineopolyServer.getPlayerManager(source.getServer()),
-                                                        turn.nextPlayerId())
                                                 + movementMessage
+                                                + " | now on " + com.mineopoly.board.BoardTileLabel.forIndex(
+                                                        manager.getPosition(session.id(), playerId).orElseThrow())
                                                 + cardMessage
                                                 + jailMessage
                                                 + purchaseMessage
                                                 + rentMessage
-                                                + debtMessage;
+                                                + debtMessage
+                                                + (turn.extraTurnGranted() ? " | Roll again for doubles."
+                                                        : " | Resolve any prompt, then use /mineopoly game endturn.");
                                         broadcastToSession(source, session, Component.literal(message)
                                                 .withStyle(ChatFormatting.GREEN));
+                                        return 1;
+                                    } catch (Exception exception) {
+                                        source.sendFailure(Component.literal(exception.getMessage()));
+                                        return 0;
+                                    }
+                                }))
+                                .then(Commands.literal("endturn").executes(context -> {
+                                    var source = context.getSource();
+                                    try {
+                                        UUID playerId = source.getPlayerOrException().getUUID();
+                                        var manager = manager(source);
+                                        var session = manager.getForPlayer(playerId)
+                                                .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+                                        var updated = manager.endTurn(session.id(), playerId);
+                                        String next = playerLabel(MineopolyServer.getPlayerManager(source.getServer()),
+                                                updated.currentPlayerId());
+                                        broadcastToSession(source, updated, Component.literal(
+                                                playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId)
+                                                        + " ended their turn. " + next + " is up."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -472,7 +509,7 @@ public final class MineopolyGameCommands {
                                         String buyer = playerLabel(
                                                 MineopolyServer.getPlayerManager(source.getServer()), playerId);
                                         broadcastToSession(source, session, Component.literal("Purchased "
-                                                + property.propertyId() + " by " + buyer + "."));
+                                                + propertyDisplayName(property.propertyId()) + " by " + buyer + "."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -487,9 +524,8 @@ public final class MineopolyGameCommands {
                                         var session = manager.getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
                                         var auction = manager.auctionPendingProperty(session.id(), playerId);
-                                        broadcastToSession(source, session, Component.literal("Auction opened for "
-                                                + auction.propertyId() + ". Bid with /mineopoly game bid "
-                                                + auction.propertyId() + " <amount>."));
+                                        broadcastToSession(source, session, Component.literal("Auction started for "
+                                                + propertyDisplayName(auction.propertyId()) + ". Players have 60 seconds to bid in the auction screen."));
                                         return 1;
                                     } catch (Exception exception) {
                                         source.sendFailure(Component.literal(exception.getMessage()));
@@ -516,7 +552,7 @@ public final class MineopolyGameCommands {
                                                                 broadcastToSession(source, session, Component.literal(
                                                                         playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId)
                                                                                 + " bid " + result.currentHighBid() + " on "
-                                                                                + result.propertyId() + "."));
+                                                                                + propertyDisplayName(result.propertyId()) + "."));
                                                                 return 1;
                                                             } catch (Exception exception) {
                                                                 source.sendFailure(Component.literal(exception.getMessage()));
@@ -562,10 +598,24 @@ public final class MineopolyGameCommands {
                                                 .then(Commands.argument("buyer", EntityArgument.player())
                                                         .then(Commands.argument("price", IntegerArgumentType.integer(0))
                                                                 .executes(context -> offerTrade(context))))))
+                                .then(Commands.literal("offerbundle")
+                                        .then(Commands.argument("seller_assets", StringArgumentType.word())
+                                                .then(Commands.argument("buyer_assets", StringArgumentType.word())
+                                                        .then(Commands.argument("buyer", EntityArgument.player())
+                                                                .then(Commands.argument("price", IntegerArgumentType.integer(0))
+                                                                        .executes(MineopolyGameCommands::offerTradeBundle))))))
+                                .then(Commands.literal("countertrade")
+                                        .then(Commands.argument("seller_assets", StringArgumentType.word())
+                                                .then(Commands.argument("buyer_assets", StringArgumentType.word())
+                                                        .then(Commands.argument("price", IntegerArgumentType.integer(0))
+                                                                .executes(MineopolyGameCommands::counterTrade)))))
                                 .then(Commands.literal("accepttrade").executes(context -> tradeResponse(context, true)))
                                 .then(Commands.literal("declinetrade").executes(context -> tradeResponse(context, false)))
                                 .then(Commands.literal("settle").executes(context -> debtAction(context, false)))
-                                .then(Commands.literal("bankrupt").executes(context -> debtAction(context, true)))
+                                .then(Commands.literal("bankrupt")
+                                        .executes(context -> requestBankruptcy(context))
+                                        .then(Commands.literal("confirm")
+                                                .executes(context -> debtAction(context, true))))
                                 .then(Commands.literal("cancel").executes(context -> hostAction(context,
                                         GameSessionManager::cancel, "cancelled")))
                                 .then(Commands.literal("leave").executes(context -> {
@@ -586,7 +636,7 @@ public final class MineopolyGameCommands {
                                                         MineopolyServer.getPlayerManager(source.getServer()),
                                                         updated.hostId()) + "." : "";
                                         broadcastToSession(source, session, Component.literal(leaver
-                                                + " left the game. Status: " + updated.status() + "."
+                                                + " left the game. Status: " + updated.status().displayName() + "."
                                                 + hostChange + winner));
                                         return 1;
                                     } catch (Exception exception) {
@@ -774,7 +824,8 @@ public final class MineopolyGameCommands {
             var updated = operation.apply(manager(source), session.id(), actorId);
             String actor = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), actorId);
             broadcastToSession(source, session,
-                    Component.literal("Game " + action + " by " + actor + " | " + updated.status()));
+                    Component.literal("Game " + action + " by " + actor + " | "
+                            + updated.status().displayName()));
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
@@ -802,12 +853,14 @@ public final class MineopolyGameCommands {
                 default -> throw new IllegalArgumentException("Unknown property action.");
             };
             if (!result.successful()) {
-                source.sendFailure(Component.literal(result.outcome().toString()));
+                source.sendFailure(Component.literal(result.outcome().displayMessage()));
                 return 0;
             }
             String playerName = playerLabel(MineopolyServer.getPlayerManager(source.getServer()), playerId);
-            broadcastToSession(source, session, Component.literal(playerName + " | " + result.outcome()
-                    + " | " + result.propertyId() + " | balance: " + managerBalance(manager, session.id(), playerId))
+            String propertyName = propertyDisplayName(result.propertyId());
+            broadcastToSession(source, session, Component.literal(playerName + " "
+                    + result.outcome().displayMessage() + " " + propertyName
+                    + ". Balance: " + managerBalance(manager, session.id(), playerId) + " coins.")
                     .withStyle(ChatFormatting.GREEN));
             return 1;
         } catch (Exception exception) {
@@ -832,13 +885,59 @@ public final class MineopolyGameCommands {
             var players = MineopolyServer.getPlayerManager(source.getServer());
             broadcastToSession(source, session, Component.literal("Trade offer from "
                     + playerLabel(players, sellerId) + " to " + playerLabel(players, buyerId)
-                    + ": " + offer.propertyId() + " for " + offer.price()
+                    + ": " + propertyDisplayName(offer.propertyId()) + " for " + offer.price()
                     + " coins. They can /mineopoly game accepttrade or declinetrade."));
             return 1;
         } catch (Exception exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
             return 0;
         }
+    }
+
+    private static int offerTradeBundle(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID seller = source.getPlayerOrException().getUUID();
+            UUID buyer = EntityArgument.getPlayer(context, "buyer").getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(seller).orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var offer = manager.offerTradeBundle(session.id(), seller, buyer,
+                    parseAssetList(StringArgumentType.getString(context, "seller_assets")),
+                    parseAssetList(StringArgumentType.getString(context, "buyer_assets")),
+                    IntegerArgumentType.getInteger(context, "price"));
+            broadcastToSession(source, session, Component.literal("Trade proposal: "
+                    + offer.sellerAssets() + " for " + offer.buyerAssets() + " and " + offer.price()
+                    + " coins from " + playerLabel(MineopolyServer.getPlayerManager(source.getServer()), buyer)
+                    + ". Use the trade response screen or /mineopoly game countertrade <seller_assets|-> <buyer_assets|-> <buyer_pays_seller>."));
+            return 1;
+        } catch (Exception exception) { source.sendFailure(Component.literal(exception.getMessage())); return 0; }
+    }
+
+    private static int counterTrade(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID player = source.getPlayerOrException().getUUID();
+            var manager = manager(source);
+            var session = manager.getForPlayer(player).orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var offer = manager.counterTrade(session.id(), player,
+                    parseAssetList(StringArgumentType.getString(context, "seller_assets")),
+                    parseAssetList(StringArgumentType.getString(context, "buyer_assets")),
+                    IntegerArgumentType.getInteger(context, "price"));
+            broadcastToSession(source, session, Component.literal("Counteroffer: " + offer.sellerAssets() + " for "
+                    + offer.buyerAssets() + " and " + offer.price() + " coins. The other player can accept, decline, or counter."));
+            return 1;
+        } catch (Exception exception) { source.sendFailure(Component.literal(exception.getMessage())); return 0; }
+    }
+
+    private static java.util.List<String> parseAssetList(String raw) {
+        if (raw.equals("-")) return java.util.List.of();
+        return java.util.Arrays.stream(raw.split(",", -1)).map(String::trim).peek(asset -> {
+            if (asset.isEmpty()) throw new IllegalArgumentException("Asset lists use comma separated IDs, or '-' for none.");
+        }).distinct().toList();
     }
 
     private static int tradeResponse(
@@ -882,7 +981,11 @@ public final class MineopolyGameCommands {
             var session = manager.getForPlayer(playerId)
                     .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
             if (bankrupt) {
-                var result = manager.declareBankruptcy(session.id(), playerId);
+                var pendingDebt = manager.getPendingDebt(session.id())
+                        .filter(debt -> debt.debtorId().equals(playerId));
+                var result = pendingDebt.isPresent()
+                        ? manager.declareBankruptcy(session.id(), playerId)
+                        : manager.declareVoluntaryBankruptcy(session.id(), playerId);
                 if (!result.successful()) {
                     source.sendFailure(Component.literal(result.message()));
                     return 0;
@@ -904,13 +1007,105 @@ public final class MineopolyGameCommands {
         }
     }
 
+    private static int requestBankruptcy(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID playerId = source.getPlayerOrException().getUUID();
+            var manager = manager(source);
+            if (manager.getForPlayer(playerId).isEmpty()) {
+                throw new IllegalStateException("You are not in a MINEOPOLY game.");
+            }
+            source.sendSuccess(() -> Component.literal(
+                    "Bankruptcy removes you from the game, forfeits your assets and balance, and may end the game. "
+                            + "To confirm, run /mineopoly game bankrupt confirm."), false);
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
     private static int managerBalance(GameSessionManager manager, UUID sessionId, UUID playerId) {
         return manager.getBalance(sessionId, playerId).orElse(0);
+    }
+
+    private static String propertyDisplayName(String propertyId) {
+        try {
+            return PropertyRegistry.getById(propertyId).displayName();
+        } catch (IllegalArgumentException ignored) {
+            try {
+                return SpecialPropertyRegistry.getById(propertyId).displayName();
+            } catch (IllegalArgumentException unknownProperty) {
+                return propertyId;
+            }
+        }
+    }
+
+    private static UUID resolveListedSession(GameSessionManager manager, String value) {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ignored) {
+            try {
+                return manager.getListedSession(Integer.parseInt(value)).id();
+            } catch (NumberFormatException exception) {
+                throw new IllegalArgumentException("Enter a game number from /mineopoly game list.");
+            }
+        }
     }
 
     private static GameSessionManager manager(net.minecraft.commands.CommandSourceStack source) {
         return MineopolyServer.getGameSessionManager(source.getServer());
     }
+
+    private static int showGameRules(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID playerId = source.getPlayerOrException().getUUID();
+            var session = manager(source).getForPlayer(playerId)
+                    .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var rules = manager(source).getRules(session.id());
+            source.sendSuccess(() -> Component.literal("Game rules: " + describeRules(rules)
+                    + ". Host can change these before starting with /mineopoly game config <mortgage|auction|jailrent> <true|false>.")
+                    .withStyle(ChatFormatting.GOLD), false);
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int configureGameRule(
+            com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context
+    ) {
+        var source = context.getSource();
+        try {
+            UUID playerId = source.getPlayerOrException().getUUID();
+            var session = manager(source).getForPlayer(playerId)
+                    .orElseThrow(() -> new IllegalStateException("You are not in a MINEOPOLY game."));
+            var option = com.mineopoly.game.GameRules.Option.fromCommandName(
+                    StringArgumentType.getString(context, "rule"));
+            boolean enabled = BoolArgumentType.getBool(context, "enabled");
+            var rules = manager(source).configureRule(session.id(), playerId, option, enabled);
+            source.sendSuccess(() -> Component.literal("Game rule updated: " + describeRules(rules))
+                    .withStyle(ChatFormatting.GREEN), false);
+            return 1;
+        } catch (Exception exception) {
+            source.sendFailure(Component.literal(exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static String describeRules(com.mineopoly.game.GameRules rules) {
+        return "mortgaging " + onOff(rules.mortgagingAllowed())
+                + ", auctions " + onOff(rules.auctionsAllowed())
+                + ", rent while owner is jailed " + onOff(rules.rentWhileInJailAllowed());
+    }
+
+    private static String onOff(boolean enabled) { return enabled ? "on" : "off"; }
 
     private static Component render(
             GameSessionManager.SessionView session,
@@ -920,15 +1115,15 @@ public final class MineopolyGameCommands {
         String participants = session.playerIds().stream()
                 .map(id -> playerLabel(players, id))
                 .collect(java.util.stream.Collectors.joining(", "));
-        String text = "Game " + session.id() + " | " + session.status()
+        String text = "Game | " + session.status().displayName()
                 + " | players: " + participants
                 + (session.currentPlayerId() == null ? "" : " | turn: "
                         + playerLabel(players, session.currentPlayerId()))
                 + (session.winnerId() == null ? "" : " | winner: "
                         + playerLabel(players, session.winnerId()))
-                + session.purchaseOffer().map(offer -> " | purchase offer: " + offer.propertyId()
+                + session.purchaseOffer().map(offer -> " | purchase offer: " + propertyDisplayName(offer.propertyId())
                         + " — /mineopoly game buy or auction").orElse("")
-                + session.tradeOffer().map(offer -> " | trade offer: " + offer.propertyId()
+                + session.tradeOffer().map(offer -> " | trade offer: " + propertyDisplayName(offer.propertyId())
                         + " for " + offer.price() + " coins from "
                         + playerLabel(players, offer.sellerId())).orElse("");
         return Component.literal(text).withStyle(ChatFormatting.GOLD);
@@ -936,7 +1131,7 @@ public final class MineopolyGameCommands {
 
     private static String playerLabel(com.mineopoly.player.MineopolyPlayerManager players, UUID playerId) {
         return players.getPlayer(playerId)
-                .map(player -> player.username() + " (" + player.color().name() + ")")
+                .map(player -> player.username() + " (" + player.color().name().toLowerCase(java.util.Locale.ROOT) + ")")
                 .orElse(playerId.toString());
     }
 
@@ -987,16 +1182,16 @@ public final class MineopolyGameCommands {
     ) {
         var sessions = manager(source);
         var players = MineopolyServer.getPlayerManager(source.getServer());
-        Component heading = Component.literal("MINEOPOLY | " + session.status()
+        Component heading = Component.literal("MINEOPOLY | " + session.status().displayName()
                 + (session.currentPlayerId() == null ? "" : " | turn: "
                         + playerLabel(players, session.currentPlayerId()))
-                + session.purchaseOffer().map(offer -> " | pending purchase: " + offer.propertyId()
+                + session.purchaseOffer().map(offer -> " | pending purchase: " + propertyDisplayName(offer.propertyId())
                         + " (/mineopoly game buy or auction)").orElse("")
-                + session.tradeOffer().map(offer -> " | pending trade: " + offer.propertyId()
+                + session.tradeOffer().map(offer -> " | pending trade: " + propertyDisplayName(offer.propertyId())
                         + " for $" + offer.price()).orElse("")
                 + sessions.getAuctions(session.id()).stream()
                         .filter(auction -> auction.status() == com.mineopoly.property.PropertyAuctionManager.Status.OPEN)
-                        .map(auction -> " | auction: " + auction.propertyId() + " high bid $"
+                        .map(auction -> " | auction: " + propertyDisplayName(auction.propertyId()) + " high bid $"
                                 + auction.highBid() + (auction.highBidder() == null ? ""
                                         : " by " + playerLabel(players, auction.highBidder())))
                         .collect(java.util.stream.Collectors.joining())).withStyle(ChatFormatting.GOLD);

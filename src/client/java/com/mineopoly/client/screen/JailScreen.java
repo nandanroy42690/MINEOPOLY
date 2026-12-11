@@ -27,8 +27,9 @@ public final class JailScreen extends Screen {
         addActionButton("menu.mineopoly.jail_roll", "mineopoly game roll", left, firstButtonY, buttonWidth);
         addActionButton("menu.mineopoly.jail_settle", "mineopoly game settle", left,
                 firstButtonY + 26, buttonWidth);
-        addActionButton("menu.mineopoly.jail_bankrupt", "mineopoly game bankrupt", left,
-                firstButtonY + 52, buttonWidth);
+        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.jail_bankrupt"), button -> {
+            if (this.minecraft != null) this.minecraft.setScreen(new BankruptcyConfirmScreen(this));
+        }).bounds(left, firstButtonY + 52, buttonWidth, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.return_to_menu"), button -> {
             if (this.minecraft != null) {
                 this.minecraft.setScreen(new GameMenuScreen());

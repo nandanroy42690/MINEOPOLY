@@ -87,6 +87,27 @@ class BankruptcyManagerTest {
     }
 
     @Test
+    void voluntaryBankruptcyLiquidatesDevelopmentAndAuctionsAssetsToGameParticipants() {
+        ownership.purchaseProperty("plains_1", debtor);
+        ownership.purchaseProperty("plains_2", debtor);
+        assertTrue(development.buildHouse("plains_1", debtor).successful());
+        assertTrue(development.buildHouse("plains_2", debtor).successful());
+
+        var result = bankruptcies.declareVoluntaryBankruptcy(debtor, List.of(debtor, other));
+
+        assertEquals(BankruptcyManager.Outcome.BANKRUPT_TO_BANK, result.outcome());
+        assertTrue(result.successful());
+        assertEquals(List.of("plains_1", "plains_2"), result.assetsAuctioned());
+        assertEquals(0, development.buildingLevel("plains_1"));
+        assertEquals(0, development.buildingLevel("plains_2"));
+        assertTrue(development.snapshots().isEmpty());
+        assertFalse(ownership.isOwned("plains_1"));
+        assertFalse(players.isRegistered(debtor));
+        assertEquals(other, result.winnerId());
+        assertEquals(List.of(other), auctions.getAuction("plains_1").participants());
+    }
+
+    @Test
     void bankruptcyRequiresBuildingsToBeLiquidatedFirst() {
         ownership.purchaseProperty("plains_1", debtor);
         ownership.purchaseProperty("plains_2", debtor);

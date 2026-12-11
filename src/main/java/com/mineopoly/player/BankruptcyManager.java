@@ -52,7 +52,19 @@ public final class BankruptcyManager {
             UUID creditorId,
             int debtAmount
     ) {
+        return declareBankruptcy(debtorId, creditorId, debtAmount, playerManager.getPlayers().stream()
+                .map(player -> player.playerId()).toList());
+    }
+
+    /** Declares debt-triggered bankruptcy and limits forfeited-asset auctions to the game participants. */
+    public synchronized BankruptcyResult declareBankruptcy(
+            UUID debtorId,
+            UUID creditorId,
+            int debtAmount,
+            List<UUID> auctionParticipants
+    ) {
         Objects.requireNonNull(debtorId, "Debtor ID cannot be null");
+        Objects.requireNonNull(auctionParticipants, "Auction participants cannot be null");
         if (debtAmount <= 0) {
             return result(Outcome.INVALID_DEBT, debtorId, creditorId, debtAmount,
                     0, List.of(), List.of(), null, "Debt amount must be positive.");
@@ -89,7 +101,30 @@ public final class BankruptcyManager {
         if (creditorId != null) {
             return bankruptToPlayer(debtorId, creditorId, debtAmount, balance, assets);
         }
-        return bankruptToBank(debtorId, debtAmount, balance, assets);
+        return bankruptToBank(debtorId, debtAmount, balance, assets, auctionParticipants);
+    }
+
+    /** Voluntarily eliminates an active player and returns all their assets to this game's bank. */
+    public synchronized BankruptcyResult declareVoluntaryBankruptcy(
+            UUID debtorId,
+            List<UUID> auctionParticipants
+    ) {
+        Objects.requireNonNull(debtorId, "Debtor ID cannot be null");
+        Objects.requireNonNull(auctionParticipants, "Auction participants cannot be null");
+        if (!playerManager.isRegistered(debtorId)) {
+            return result(Outcome.NOT_REGISTERED, debtorId, null, 0,
+                    0, List.of(), List.of(), null, "Player is not registered.");
+        }
+        if (!turnManager.getPlayerOrder().contains(debtorId)
+                || turnManager.isEliminated(debtorId)) {
+            return result(Outcome.NOT_IN_TURN_ORDER, debtorId, null, 0,
+                    0, List.of(), List.of(), null, "Player is not active in this game.");
+        }
+
+        List<String> assets = ownershipManager.getAllOwnerships().entrySet().stream()
+                .filter(entry -> entry.getValue().equals(debtorId))
+                .map(Map.Entry::getKey).toList();
+        return bankruptToBank(debtorId, 0, 0, assets, auctionParticipants, true);
     }
 
     private BankruptcyResult bankruptToPlayer(
@@ -148,7 +183,19 @@ public final class BankruptcyManager {
             UUID debtorId,
             int debtAmount,
             int balance,
-            List<String> assets
+            List<String> assets,
+            List<UUID> auctionParticipants
+    ) {
+        return bankruptToBank(debtorId, debtAmount, balance, assets, auctionParticipants, false);
+    }
+
+    private BankruptcyResult bankruptToBank(
+            UUID debtorId,
+            int debtAmount,
+            int balance,
+            List<String> assets,
+            List<UUID> auctionParticipants,
+            boolean voluntary
     ) {
         for (String asset : assets) {
             ownershipManager.releaseProperty(asset, debtorId);
@@ -157,15 +204,21 @@ public final class BankruptcyManager {
         eliminate(debtorId);
 
         ArrayList<String> auctioned = new ArrayList<>();
-        if (playerManager.getPlayerCount() > 0) {
+        List<UUID> remainingParticipants = auctionParticipants.stream()
+                .filter(playerManager::isRegistered)
+                .filter(playerId -> !playerId.equals(debtorId))
+                .distinct().toList();
+        if (!remainingParticipants.isEmpty()) {
             for (String asset : assets) {
-                auctionManager.startAuction(asset);
+                auctionManager.startAuction(asset, remainingParticipants);
                 auctioned.add(asset);
             }
         }
         return result(Outcome.BANKRUPT_TO_BANK, debtorId, null, debtAmount,
                 balance, List.of(), auctioned, soleSurvivor(),
-                "Player was eliminated; bank assets were released for auction.");
+                voluntary
+                        ? "Player voluntarily declared bankruptcy; their assets were released for auction."
+                        : "Player was eliminated; bank assets were released for auction.");
     }
 
     private void eliminate(UUID playerId) {
