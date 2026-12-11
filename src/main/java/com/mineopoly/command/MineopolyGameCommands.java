@@ -315,14 +315,20 @@ public final class MineopolyGameCommands {
                                         var session = manager(source).getForPlayer(playerId)
                                                 .orElseThrow(() -> new IllegalStateException(
                                                         "You are not in a MINEOPOLY game."));
-                                        var ownership = MineopolyServer.getOwnershipManager(source.getServer());
-                                        var development = MineopolyServer.getSavedData(source.getServer())
-                                                .getDevelopmentStates().stream().collect(
+                                        var sessionState = manager(source).snapshots().stream()
+                                                .filter(snapshot -> snapshot.id().equals(session.id()))
+                                                .findFirst().orElseThrow(() -> new IllegalStateException(
+                                                        "The game session state is unavailable."));
+                                        var ownedPropertyIds = sessionState.ownerships().stream()
+                                                .filter(ownership -> ownership.ownerId().equals(playerId))
+                                                .map(com.mineopoly.ownership.PropertyOwnership::propertyId)
+                                                .collect(java.util.stream.Collectors.toSet());
+                                        var development = sessionState.development().stream().collect(
                                                         java.util.stream.Collectors.toMap(
                                                                 com.mineopoly.property.PropertyDevelopmentManager.DevelopmentSnapshot::propertyId,
                                                                 state -> state, (first, second) -> second));
                                         var assets = com.mineopoly.property.PurchasableRegistry.getAll().stream()
-                                                .filter(asset -> ownership.isOwnedBy(asset.id(), playerId)).toList();
+                                                .filter(asset -> ownedPropertyIds.contains(asset.id())).toList();
                                         source.sendSuccess(() -> Component.literal("Your properties in game "
                                                 + session.id()).withStyle(ChatFormatting.GOLD), false);
                                         if (assets.isEmpty()) {
