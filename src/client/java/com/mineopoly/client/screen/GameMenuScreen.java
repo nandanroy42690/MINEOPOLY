@@ -9,13 +9,14 @@ import net.minecraft.network.chat.Component;
 public final class GameMenuScreen extends Screen {
 
     private static final int PANEL_WIDTH = 280;
-    private static final int PANEL_HEIGHT = 242;
+    private static final int PANEL_HEIGHT = 270;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 6;
     private static final String[][] ACTIONS = {
             {"menu.mineopoly.status", "mineopoly game status"},
             {"menu.mineopoly.scoreboard", "mineopoly game scoreboard"},
             {"menu.mineopoly.assets", "mineopoly game assets"},
+            {"menu.mineopoly.manage_assets", "@properties"},
             {"menu.mineopoly.leaderboard", "mineopoly game leaderboard"},
             {"menu.mineopoly.board_guide", "@guide"},
             {"menu.mineopoly.roll", "mineopoly game roll"},
@@ -60,6 +61,12 @@ public final class GameMenuScreen extends Screen {
             if ("@guide".equals(command)) {
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(new BoardGuideScreen());
+                }
+                return;
+            }
+            if ("@properties".equals(command)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(new PropertyManagementScreen());
                 }
                 return;
             }
