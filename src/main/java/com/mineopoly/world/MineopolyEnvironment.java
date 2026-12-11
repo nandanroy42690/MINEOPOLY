@@ -70,6 +70,76 @@ public final class MineopolyEnvironment {
         Integer position = session.playerPositions().get(playerId);
         if (position != null) status.append(" | Tile: ").append(position + 1)
                 .append(" (").append(BoardTileLabel.forIndex(position)).append(")");
+        appendPlayerAction(status, session, playerId, server);
+        status.append(" | Pieces: ");
+        boolean first = true;
+        var players = MineopolyServer.getPlayerManager(server);
+        for (UUID sessionPlayerId : session.playerIds()) {
+            Integer tile = session.playerPositions().get(sessionPlayerId);
+            var participant = players.getPlayer(sessionPlayerId);
+            if (tile == null || participant.isEmpty()) continue;
+            if (!first) status.append(',');
+            first = false;
+            var piece = participant.get();
+            status.append(piece.username()).append('@').append(tile).append('@')
+                    .append(String.format(java.util.Locale.ROOT, "%06X", piece.color().getRgb()));
+        }
+        status.append(" | Owned: ");
+        first = true;
+        for (var ownership : gameOwnedTiles(session.id(), server).entrySet()) {
+            var owner = players.getPlayer(ownership.getValue());
+            if (owner.isEmpty()) continue;
+            if (!first) status.append(',');
+            first = false;
+            status.append(ownership.getKey()).append('@')
+                    .append(String.format(java.util.Locale.ROOT, "%06X", owner.get().color().getRgb()));
+        }
+        status.append(" | Builds: ");
+        first = true;
+        for (var development : MineopolyServer.getGameSessionManager(server)
+                .getPropertyDevelopmentLevelsByTile(session.id()).entrySet()) {
+            if (!first) status.append(',');
+            first = false;
+            status.append(development.getKey()).append('@').append(development.getValue());
+        }
+        status.append(" | Mortgages: ");
+        first = true;
+        for (int tile : MineopolyServer.getGameSessionManager(server).getMortgagedPropertyTiles(session.id())) {
+            if (!first) status.append(',');
+            first = false;
+            status.append(tile);
+        }
+    }
+
+    private static void appendPlayerAction(
+            StringBuilder status,
+            com.mineopoly.game.GameSessionManager.SessionView session,
+            UUID playerId,
+            MinecraftServer server
+    ) {
+        var manager = MineopolyServer.getGameSessionManager(server);
+        var debt = manager.getPendingDebt(session.id());
+        if (debt.isPresent() && debt.get().debtorId().equals(playerId)) {
+            status.append(" | Action: PAY_DEBT");
+            return;
+        }
+        if (session.purchaseOffer().filter(offer -> offer.playerId().equals(playerId)).isPresent()) {
+            status.append(" | Action: DECIDE_PROPERTY");
+            return;
+        }
+        if (session.tradeOffer().filter(offer -> offer.buyerId().equals(playerId)
+                || offer.sellerId().equals(playerId)).isPresent()) {
+            status.append(" | Action: RESPOND_TRADE");
+            return;
+        }
+        if (manager.getAuctions(session.id()).stream().anyMatch(auction ->
+                auction.status() == com.mineopoly.property.PropertyAuctionManager.Status.OPEN)) {
+            status.append(" | Action: AUCTION_OPEN");
+        }
+    }
+
+    private static java.util.Map<Integer, UUID> gameOwnedTiles(UUID sessionId, MinecraftServer server) {
+        return MineopolyServer.getGameSessionManager(server).getOwnedPropertyOwnersByTile(sessionId);
     }
 
     private static void enforceEnvironment(ServerLevel level) {

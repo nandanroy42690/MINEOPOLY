@@ -238,6 +238,11 @@ public final class PropertyDevelopmentManager {
                 .toList();
     }
 
+    /** Returns the current house or hotel level for an owned property, or zero. */
+    public synchronized int buildingLevel(String propertyId) {
+        return levelOrZero(propertyId);
+    }
+
     /** Restores valid owned-asset state; malformed entries are ignored. */
     public synchronized int restore(List<DevelopmentSnapshot> savedStates) {
         Objects.requireNonNull(savedStates, "Development states cannot be null");

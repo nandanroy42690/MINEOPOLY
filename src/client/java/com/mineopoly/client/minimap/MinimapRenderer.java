@@ -6,6 +6,9 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public final class MinimapRenderer {
 
@@ -259,6 +262,76 @@ public final class MinimapRenderer {
             boolean compact
     ) {
 
+        renderBoard(graphics, startX, startY, boardSize, compact, List.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers
+    ) {
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, null, Map.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername
+    ) {
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, activeTurnUsername, Map.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername,
+            Map<Integer, Integer> propertyOwners
+    ) {
+
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, activeTurnUsername,
+                propertyOwners, Map.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername,
+            Map<Integer, Integer> propertyOwners,
+            Map<Integer, Integer> buildingLevels
+    ) {
+
+        renderBoard(graphics, startX, startY, boardSize, compact, playerMarkers, activeTurnUsername,
+                propertyOwners, buildingLevels, Set.of());
+    }
+
+    public static void renderBoard(
+            GuiGraphics graphics,
+            int startX,
+            int startY,
+            int boardSize,
+            boolean compact,
+            List<PlayerMarker> playerMarkers,
+            String activeTurnUsername,
+            Map<Integer, Integer> propertyOwners,
+            Map<Integer, Integer> buildingLevels,
+            Set<Integer> mortgagedTiles
+    ) {
+
         int cornerSize = boardSize / 8;
 
         int availableSpace =
@@ -296,7 +369,10 @@ public final class MinimapRenderer {
                     startY,
                     b - a,
                     cornerSize,
-                    i
+                    i,
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -325,7 +401,10 @@ public final class MinimapRenderer {
                     startY + cornerSize + a,
                     cornerSize,
                     b - a,
-                    i
+                    i,
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -354,7 +433,10 @@ public final class MinimapRenderer {
                     startY + boardSize - cornerSize,
                     b - a,
                     cornerSize,
-                    i
+                    i,
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -383,7 +465,10 @@ public final class MinimapRenderer {
                     startY + boardSize - cornerSize - b,
                     cornerSize,
                     b - a,
-                    i
+                    i,
+                    propertyOwners.get(i),
+                    buildingLevels.getOrDefault(i, 0),
+                    mortgagedTiles.contains(i)
             );
         }
 
@@ -399,7 +484,57 @@ public final class MinimapRenderer {
                 availableSpace,
                 compact
         );
+        drawPlayerMarkers(graphics, startX, startY, boardSize, playerMarkers, activeTurnUsername);
     }
+
+    private static void drawPlayerMarkers(GuiGraphics graphics, int x, int y, int size,
+                                          List<PlayerMarker> markers, String activeTurnUsername) {
+        int dotSize = size < 220 ? 5 : 8;
+        for (int i = 0; i < markers.size(); i++) {
+            PlayerMarker marker = markers.get(i);
+            int sameTileBefore = 0;
+            for (int j = 0; j < i; j++) {
+                if (markers.get(j).tile() == marker.tile()) sameTileBefore++;
+            }
+            int[] center = tileCenter(x, y, size, marker.tile());
+            int offset = sameTileBefore == 0 ? 0 : (sameTileBefore % 2 == 1 ? 1 : -1)
+                    * ((sameTileBefore + 1) / 2) * (dotSize + 1);
+            int left = center[0] - dotSize / 2 + offset;
+            int top = center[1] - dotSize / 2;
+            boolean active = activeTurnUsername != null
+                    && marker.username().equalsIgnoreCase(activeTurnUsername);
+            if (active) {
+                graphics.fill(left - 3, top - 3, left + dotSize + 3, top + dotSize + 3, 0xFFFFD45C);
+                graphics.fill(left - 2, top - 2, left + dotSize + 2, top + dotSize + 2, 0xFF172131);
+            }
+            graphics.fill(left - 1, top - 1, left + dotSize + 1, top + dotSize + 1, 0xFF101722);
+            graphics.fill(left, top, left + dotSize, top + dotSize, marker.color());
+        }
+    }
+
+    private static int[] tileCenter(int x, int y, int size, int tile) {
+        int corner = size / 8;
+        int span = size - 2 * corner;
+        if (tile == 0) return new int[]{x + corner / 2, y + size - corner / 2};
+        if (tile == 11) return new int[]{x + size - corner / 2, y + corner / 2};
+        if (tile == 22) return new int[]{x + size - corner / 2, y + size - corner / 2};
+        if (tile == 33) return new int[]{x + corner / 2, y + corner / 2};
+        if (tile >= 1 && tile <= 10) {
+            return new int[]{x + corner + (tile * span / 10) - span / 20, y + corner / 2};
+        }
+        if (tile >= 12 && tile <= 21) {
+            int p = tile - 12;
+            return new int[]{x + size - corner / 2, y + corner + (p * span / 10) + span / 20};
+        }
+        if (tile >= 23 && tile <= 32) {
+            int p = tile - 23;
+            return new int[]{x + size - corner - (p * span / 10) - span / 20, y + size - corner / 2};
+        }
+        int p = tile - 34;
+        return new int[]{x + corner / 2, y + size - corner - (p * span / 10) - span / 20};
+    }
+
+    public record PlayerMarker(String username, int tile, int color) { }
 
     // ==========================================
     // PROPERTY CARDS
@@ -411,7 +546,10 @@ public final class MinimapRenderer {
             int y,
             int width,
             int height,
-            int index
+            int index,
+            Integer ownerColor,
+            int buildingLevel,
+            boolean mortgaged
     ) {
 
         int color = GROUP_COLORS[
@@ -439,6 +577,53 @@ public final class MinimapRenderer {
                 8,
                 cardColor
         );
+
+        if (ownerColor != null) {
+            int thickness = Math.max(1, Math.min(3, Math.min(width, height) / 4));
+            if (index >= 1 && index <= 10) {
+                graphics.fill(x, y + height - thickness, x + width, y + height, ownerColor);
+            } else if (index >= 12 && index <= 21) {
+                graphics.fill(x + thickness, y, x + thickness * 2, y + height, ownerColor);
+            } else if (index >= 23 && index <= 32) {
+                graphics.fill(x, y, x + width, y + thickness, ownerColor);
+            } else {
+                graphics.fill(x + width - thickness * 2, y, x + width - thickness, y + height, ownerColor);
+            }
+        }
+
+        if (buildingLevel > 0) {
+            int markerColor = buildingLevel == 5 ? 0xFFE84A5F : 0xFF69D391;
+            int markerCount = buildingLevel == 5 ? 1 : buildingLevel;
+            int markerSize = Math.max(1, Math.min(3, Math.min(width, height) / 7));
+            int gap = markerSize + 1;
+            for (int marker = 0; marker < markerCount; marker++) {
+                int offset = marker * gap;
+                if (index >= 1 && index <= 10) {
+                    graphics.fill(x + 2 + offset, y + 2, x + 2 + offset + markerSize,
+                            y + 2 + markerSize, markerColor);
+                } else if (index >= 12 && index <= 21) {
+                    graphics.fill(x + width - markerSize - 2, y + 2 + offset,
+                            x + width - 2, y + 2 + offset + markerSize, markerColor);
+                } else if (index >= 23 && index <= 32) {
+                    graphics.fill(x + width - markerSize - 2 - offset, y + height - markerSize - 2,
+                            x + width - 2 - offset, y + height - 2, markerColor);
+                } else {
+                    graphics.fill(x + 2, y + height - markerSize - 2 - offset,
+                            x + 2 + markerSize, y + height - 2 - offset, markerColor);
+                }
+            }
+        }
+
+        if (mortgaged) {
+            int markerSize = Math.max(2, Math.min(5, Math.min(width, height) / 3));
+            int markerX = x + (width - markerSize) / 2;
+            int markerY = y + (height - markerSize) / 2;
+            graphics.fill(markerX - 1, markerY - 1, markerX + markerSize + 1, markerY + markerSize + 1,
+                    0xFF18202B);
+            graphics.fill(markerX, markerY, markerX + markerSize, markerY + markerSize, 0xFFC8D0D8);
+            graphics.fill(markerX + 1, markerY + 1, markerX + markerSize - 1, markerY + markerSize - 1,
+                    0xFF6D7886);
+        }
     }
 
     // ==========================================
@@ -549,16 +734,16 @@ public final class MinimapRenderer {
         int centerY = y + height / 2;
 
         Component title =
-                Component.literal("MINEOPOLY");
+                Component.translatable("hud.mineopoly.title");
 
         Component subtitle =
-                Component.literal("BOARD PREVIEW");
+                Component.translatable("minimap.mineopoly.preview");
 
         Component territory =
-                Component.literal("12 x 12 CHUNK TERRITORY");
+                Component.translatable("minimap.mineopoly.territory", 12, 12);
 
         Component positions =
-                Component.literal("44 BOARD POSITIONS");
+                Component.translatable("minimap.mineopoly.positions", 44);
 
         // ======================================
         // COMPACT MODE

@@ -14,9 +14,10 @@ class MineopolyPlayerEventsTest {
     }
 
     @Test
-    void reconnectNoticeExplainsThatGameRemainsPausedForAllParticipants() {
+    void reconnectNoticeExplainsThatGameRemainsPausedWhenApplicable() {
         assertEquals("Alex reconnected. MINEOPOLY game remains paused; host can resume with "
                         + "/mineopoly game resume.",
-                MineopolyPlayerEvents.reconnectNotice("Alex"));
+                MineopolyPlayerEvents.reconnectNotice("Alex", true));
+        assertEquals("Alex reconnected.", MineopolyPlayerEvents.reconnectNotice("Alex", false));
     }
 }

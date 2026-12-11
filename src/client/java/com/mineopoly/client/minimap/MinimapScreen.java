@@ -1,6 +1,8 @@
 
 package com.mineopoly.client.minimap;
 
+import com.mineopoly.client.hud.GameStatusHud;
+
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -11,7 +13,7 @@ import net.minecraft.network.chat.Component;
 public class MinimapScreen extends Screen {
 
     public MinimapScreen() {
-        super(Component.literal("MINEOPOLY Board"));
+        super(Component.translatable("screen.mineopoly.minimap.title"));
     }
 
     @Override
@@ -48,7 +50,13 @@ public class MinimapScreen extends Screen {
                 graphics,
                 startX,
                 startY,
-                boardSize
+                boardSize,
+                false,
+                GameStatusHud.playerMarkers(),
+                GameStatusHud.activeTurnUsername(),
+                GameStatusHud.propertyOwners(),
+                GameStatusHud.buildingLevels(),
+                GameStatusHud.mortgagedTiles()
         );
     }
 
