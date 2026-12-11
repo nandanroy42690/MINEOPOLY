@@ -15,8 +15,8 @@ public final class GameSessionsScreen extends Screen {
     private static final int PANEL_WIDTH = 340;
     private static final int PANEL_HEIGHT = 260;
     private static final int BUTTON_HEIGHT = 20;
-    private static final Pattern CANONICAL_UUID = Pattern.compile(
-            "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    private static final Pattern SESSION_SELECTOR = Pattern.compile(
+            "(?i)([1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})");
 
     private String sessionId = "";
     private EditBox sessionInput;
@@ -46,7 +46,7 @@ public final class GameSessionsScreen extends Screen {
         this.sessionInput = new EditBox(this.font, left + 16, top + 97, panelWidth - 32, BUTTON_HEIGHT,
                 Component.translatable("menu.mineopoly.sessions_id"));
         this.sessionInput.setMaxLength(36);
-        this.sessionInput.setFilter(value -> value.matches("[0-9a-fA-F-]*"));
+        this.sessionInput.setFilter(value -> value.matches("[0-9a-fA-F-]*") || value.matches("[0-9]*"));
         this.sessionInput.setValue(this.sessionId);
         this.sessionInput.setResponder(value -> {
             this.sessionId = value;
@@ -74,19 +74,23 @@ public final class GameSessionsScreen extends Screen {
     }
 
     private void updateSessionButtons() {
-        boolean valid = CANONICAL_UUID.matcher(this.sessionId).matches();
+        boolean valid = SESSION_SELECTOR.matcher(this.sessionId).matches();
         if (this.joinButton != null) this.joinButton.active = valid;
         if (this.spectateButton != null) this.spectateButton.active = valid;
     }
 
     private void sendSessionCommand(String action) {
-        if (!CANONICAL_UUID.matcher(this.sessionId).matches()) return;
-        try {
-            String canonicalId = UUID.fromString(this.sessionId).toString();
-            sendCommand("mineopoly game " + action + " " + canonicalId);
-        } catch (IllegalArgumentException ignored) {
-            updateSessionButtons();
+        if (!SESSION_SELECTOR.matcher(this.sessionId).matches()) return;
+        String selector = this.sessionId;
+        if (selector.contains("-")) {
+            try {
+                selector = UUID.fromString(selector).toString();
+            } catch (IllegalArgumentException ignored) {
+                updateSessionButtons();
+                return;
+            }
         }
+        sendCommand("mineopoly game " + action + " " + selector);
     }
 
     private void sendCommand(String command) {

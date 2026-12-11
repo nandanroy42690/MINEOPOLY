@@ -65,6 +65,46 @@ class PropertyAuctionManagerTest {
     }
 
     @Test
+    void timedAuctionSettlesAtItsPersistedDeadline() {
+        long start = 1_000_000L;
+        int balance = economy.getBalance(first).orElseThrow();
+        var opened = auctions.startAuction("utility_1", java.util.List.of(first, second), start);
+        assertEquals(start + PropertyAuctionManager.DEFAULT_AUCTION_DURATION_MILLIS,
+                opened.deadlineEpochMillis());
+        assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED,
+                auctions.placeBid("utility_1", first, 50).outcome());
+
+        assertTrue(auctions.completeExpiredAuctions(opened.deadlineEpochMillis() - 1).isEmpty());
+        assertTrue(auctions.getAuction("utility_1").status() == PropertyAuctionManager.Status.OPEN);
+
+        var closed = auctions.completeExpiredAuctions(opened.deadlineEpochMillis());
+
+        assertEquals(1, closed.size());
+        assertEquals(PropertyAuctionManager.Status.SOLD, closed.get(0).status());
+        assertEquals(first, closed.get(0).winnerId());
+        assertTrue(ownership.isOwnedBy("utility_1", first));
+        assertEquals(balance - 50, economy.getBalance(first).orElseThrow());
+        assertTrue(auctions.completeExpiredAuctions(opened.deadlineEpochMillis() + 1).isEmpty());
+    }
+
+    @Test
+    void removingEliminatedHighBidderClearsTheirBidButKeepsAuctionOpenForOthers() {
+        auctions.startAuction("utility_1");
+        auctions.placeBid("utility_1", first, 50);
+        auctions.removeParticipant(first);
+
+        var updated = auctions.getAuction("utility_1");
+        assertEquals(java.util.List.of(second), updated.participants());
+        assertEquals(0, updated.highBid());
+        assertNull(updated.highBidder());
+        assertEquals(PropertyAuctionManager.Status.OPEN, updated.status());
+        assertEquals(PropertyAuctionManager.BidOutcome.NOT_A_PARTICIPANT,
+                auctions.placeBid("utility_1", first, 75).outcome());
+        assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED,
+                auctions.placeBid("utility_1", second, 75).outcome());
+    }
+
+    @Test
     void rejectsLowUnaffordableAndUnregisteredBids() {
         auctions.startAuction("transport_1");
         assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED,

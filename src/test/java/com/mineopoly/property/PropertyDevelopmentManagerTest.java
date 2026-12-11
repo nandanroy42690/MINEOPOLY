@@ -13,6 +13,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PropertyDevelopmentManagerTest {
+
+    @Test
+    void outcomeMessagesAreReadableForPlayers() {
+        assertEquals("built a house", PropertyDevelopmentManager.Outcome.HOUSE_BUILT.displayMessage());
+        assertEquals("You must own every property in this color group.",
+                PropertyDevelopmentManager.Outcome.INCOMPLETE_SET.displayMessage());
+        assertEquals("You do not have enough coins for this action.",
+                PropertyDevelopmentManager.Outcome.PAYMENT_FAILED.displayMessage());
+    }
     private MineopolyPlayerManager players;
     private EconomyManager economy;
     private OwnershipManager ownership;

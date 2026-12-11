@@ -15,6 +15,7 @@ import com.mineopoly.property.PropertyRegistry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Resolves the rent action when a player lands on a property tile. */
 public final class PropertyLandingManager {
@@ -23,6 +24,7 @@ public final class PropertyLandingManager {
     private final OwnershipManager ownershipManager;
     private final EconomyManager economyManager;
     private final PropertyDevelopmentManager developmentManager;
+    private final Predicate<UUID> ownerMayCollectRent;
 
     public PropertyLandingManager(
             BoardManager boardManager,
@@ -40,11 +42,25 @@ public final class PropertyLandingManager {
             EconomyManager economyManager,
             PropertyDevelopmentManager developmentManager
     ) {
+        this(boardManager, propertyMapping, ownershipManager, economyManager,
+                developmentManager, ignored -> true);
+    }
+
+    public PropertyLandingManager(
+            BoardManager boardManager,
+            PropertyBoardMapping propertyMapping,
+            OwnershipManager ownershipManager,
+            EconomyManager economyManager,
+            PropertyDevelopmentManager developmentManager,
+            Predicate<UUID> ownerMayCollectRent
+    ) {
         this.boardManager = Objects.requireNonNull(boardManager, "Board manager cannot be null");
         this.propertyMapping = Objects.requireNonNull(propertyMapping, "Property mapping cannot be null");
         this.ownershipManager = Objects.requireNonNull(ownershipManager, "Ownership manager cannot be null");
         this.economyManager = Objects.requireNonNull(economyManager, "Economy manager cannot be null");
         this.developmentManager = developmentManager;
+        this.ownerMayCollectRent = Objects.requireNonNull(ownerMayCollectRent,
+                "Rent collection predicate cannot be null");
     }
 
     /** Resolves the property at a player's current board position. */
@@ -68,6 +84,9 @@ public final class PropertyLandingManager {
         }
         if (developmentManager != null && developmentManager.isMortgaged(property.id())) {
             return new LandingResult(Outcome.MORTGAGED, property, ownerId, null);
+        }
+        if (!ownerMayCollectRent.test(ownerId)) {
+            return new LandingResult(Outcome.OWNER_IN_JAIL, property, ownerId, null);
         }
 
         boolean hasBuildings = developmentManager != null
@@ -96,7 +115,7 @@ public final class PropertyLandingManager {
     }
 
     public enum Outcome {
-        NOT_PROPERTY, UNOWNED, OWNED_BY_VISITOR, MORTGAGED, RENT_PAID, PAYMENT_FAILED
+        NOT_PROPERTY, UNOWNED, OWNED_BY_VISITOR, MORTGAGED, OWNER_IN_JAIL, RENT_PAID, PAYMENT_FAILED
     }
 
     /** Result of resolving one landing action. */

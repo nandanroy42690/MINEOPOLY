@@ -20,11 +20,13 @@ public final class GameMenuScreen extends Screen {
             {"menu.mineopoly.leaderboard", "mineopoly game leaderboard"},
             {"menu.mineopoly.board_guide", "@guide"},
             {"menu.mineopoly.roll", "mineopoly game roll"},
+            {"menu.mineopoly.end_turn", "mineopoly game endturn"},
             {"menu.mineopoly.buy", "mineopoly game buy"},
             {"menu.mineopoly.auction", "mineopoly game auction"},
             {"menu.mineopoly.accept_trade", "mineopoly game accepttrade"},
             {"menu.mineopoly.decline_trade", "mineopoly game declinetrade"},
             {"menu.mineopoly.jail", "@jail"},
+            {"menu.mineopoly.bankruptcy", "@bankruptcy"},
             {"menu.mineopoly.sessions", "@sessions"},
             {"menu.mineopoly.host_controls", "@host_controls"}
     };
@@ -56,6 +58,12 @@ public final class GameMenuScreen extends Screen {
             if ("@jail".equals(command)) {
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(new JailScreen());
+                }
+                return;
+            }
+            if ("@bankruptcy".equals(command)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(new BankruptcyConfirmScreen(this));
                 }
                 return;
             }

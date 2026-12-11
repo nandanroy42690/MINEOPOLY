@@ -9,5 +9,17 @@ public enum GameStatus {
     IN_PROGRESS,
     PAUSED,
     FINISHED,
-    CANCELLED
+    CANCELLED;
+
+    /** A player-facing label for chat, menus, and game listings. */
+    public String displayName() {
+        return switch (this) {
+            case WAITING -> "Waiting for players";
+            case READY -> "Ready to start";
+            case IN_PROGRESS -> "In progress";
+            case PAUSED -> "Paused";
+            case FINISHED -> "Finished";
+            case CANCELLED -> "Cancelled";
+        };
+    }
 }

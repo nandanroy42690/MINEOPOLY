@@ -2,6 +2,8 @@ package com.mineopoly.client.screen;
 
 import com.mineopoly.client.hud.GameStatusHud;
 import com.mineopoly.client.minimap.MinimapRenderer;
+import com.mineopoly.property.PurchasableDefinition;
+import com.mineopoly.property.PurchasableRegistry;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -19,7 +21,8 @@ public final class TradeOfferScreen extends Screen {
     private final String propertyId;
     private List<String> recipients;
     private int recipientIndex;
-    private String price = "0";
+    // Require an intentional amount so opening the screen cannot default to a free transfer.
+    private String price = "";
     private EditBox priceInput;
     private Button sendButton;
     private Button previousButton;
@@ -47,7 +50,7 @@ public final class TradeOfferScreen extends Screen {
                 .bounds(left + panelWidth - 38, top + 54, 26, BUTTON_HEIGHT).build());
 
         this.priceInput = new EditBox(this.font, left + 48, top + 111, panelWidth - 96, BUTTON_HEIGHT,
-                Component.translatable("menu.mineopoly.trade_offer_price"));
+                Component.translatable("menu.mineopoly.trade_offer_payment"));
         this.priceInput.setMaxLength(10);
         this.priceInput.setFilter(value -> value.matches("\\d*"));
         this.priceInput.setValue(this.price);
@@ -146,17 +149,25 @@ public final class TradeOfferScreen extends Screen {
         graphics.fill(left, top, left + panelWidth, top + 2, 0xFFFFD45C);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 10, 0xFFFFFFFF);
         graphics.drawCenteredString(this.font,
-                Component.translatable("menu.mineopoly.trade_offer_asset", this.propertyId),
+                Component.translatable("menu.mineopoly.trade_offer_asset", propertyDisplayName()),
                 this.width / 2, top + 34, 0xFFE8EDF5);
         Component recipient = this.recipients.isEmpty()
                 ? Component.translatable("menu.mineopoly.trade_offer_no_players")
                 : Component.literal(this.recipients.get(this.recipientIndex));
         graphics.drawCenteredString(this.font, recipient, this.width / 2, top + 61, 0xFFB9C9DE);
-        graphics.drawCenteredString(this.font, Component.translatable("menu.mineopoly.trade_offer_price"),
+        graphics.drawCenteredString(this.font,
+                Component.translatable("menu.mineopoly.trade_offer_price_for", recipient),
                 this.width / 2, top + 94, 0xFFB9C9DE);
         graphics.drawCenteredString(this.font, Component.translatable("menu.mineopoly.trade_offer_footer"),
                 this.width / 2, top + panelHeight - 16, 0xFF8FA2B8);
         super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private String propertyDisplayName() {
+        return PurchasableRegistry.getAll().stream()
+                .filter(asset -> asset.id().equals(this.propertyId))
+                .map(PurchasableDefinition::displayName)
+                .findFirst().orElse(this.propertyId);
     }
 
     @Override

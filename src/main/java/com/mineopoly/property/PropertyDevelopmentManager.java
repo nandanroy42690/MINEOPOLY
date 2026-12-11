@@ -355,7 +355,31 @@ public final class PropertyDevelopmentManager {
         EVEN_BUILDING_REQUIRED, FOUR_HOUSES_REQUIRED, MAX_BUILDING_LEVEL,
         HOUSE_SUPPLY_EXHAUSTED, HOTEL_SUPPLY_EXHAUSTED, NO_BUILDING_TO_SELL,
         PAYMENT_FAILED, GROUP_HAS_MORTGAGE, BUILDINGS_MUST_BE_SOLD,
-        MORTGAGED, ALREADY_MORTGAGED, UNMORTGAGED, NOT_MORTGAGED
+        MORTGAGED, ALREADY_MORTGAGED, UNMORTGAGED, NOT_MORTGAGED;
+
+        /** A concise player-facing explanation for chat and command feedback. */
+        public String displayMessage() {
+            return switch (this) {
+                case HOUSE_BUILT -> "built a house";
+                case HOTEL_BUILT -> "built a hotel";
+                case BUILDING_SOLD -> "sold a building";
+                case NOT_OWNER -> "You do not own this property.";
+                case INCOMPLETE_SET -> "You must own every property in this color group.";
+                case EVEN_BUILDING_REQUIRED -> "Build and sell evenly across the color group.";
+                case FOUR_HOUSES_REQUIRED -> "Build four houses before building a hotel.";
+                case MAX_BUILDING_LEVEL -> "This property is already fully developed.";
+                case HOUSE_SUPPLY_EXHAUSTED -> "No houses are available right now.";
+                case HOTEL_SUPPLY_EXHAUSTED -> "No hotels are available right now.";
+                case NO_BUILDING_TO_SELL -> "There is no building to sell on this property.";
+                case PAYMENT_FAILED -> "You do not have enough coins for this action.";
+                case GROUP_HAS_MORTGAGE -> "Pay off mortgages in this color group before building.";
+                case BUILDINGS_MUST_BE_SOLD -> "Sell all buildings in this color group before mortgaging.";
+                case MORTGAGED -> "mortgaged";
+                case ALREADY_MORTGAGED -> "This property is already mortgaged.";
+                case UNMORTGAGED -> "paid off the mortgage on";
+                case NOT_MORTGAGED -> "This property is not mortgaged.";
+            };
+        }
     }
 
     public record DevelopmentResult(

@@ -1,6 +1,8 @@
 package com.mineopoly.client.hud;
 
 import com.mineopoly.client.minimap.MinimapRenderer;
+import com.mineopoly.client.screen.AuctionBidScreen;
+import com.mineopoly.client.screen.TradeResponseScreen;
 import com.mineopoly.world.MineopolyDimension;
 
 import java.util.regex.Matcher;
@@ -35,6 +37,16 @@ public final class GameStatusHud {
     private static Map<Integer, Integer> propertyOwners = Map.of();
     private static Map<Integer, Integer> buildingLevels = Map.of();
     private static Set<Integer> mortgagedTiles = Set.of();
+    private static String auctionProperty;
+    private static int auctionHighBid;
+    private static long auctionDeadline;
+    private static String activeAuctionKey;
+    private static String openedAuctionKey;
+    private static String tradeProperty;
+    private static int tradePrice;
+    private static String tradeSeller;
+    private static String activeTradeKey;
+    private static String openedTradeKey;
 
     private GameStatusHud() {
     }
@@ -55,6 +67,12 @@ public final class GameStatusHud {
             propertyOwners = Map.of();
             buildingLevels = Map.of();
             mortgagedTiles = Set.of();
+            auctionProperty = null;
+            auctionHighBid = 0;
+            auctionDeadline = 0L;
+            tradeProperty = null;
+            tradePrice = 0;
+            tradeSeller = null;
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
@@ -73,6 +91,10 @@ public final class GameStatusHud {
                     buildingLevels = parseBuildingLevels(field.substring("Builds: ".length()));
                 } else if (field.startsWith("Mortgages: ")) {
                     mortgagedTiles = parseMortgagedTiles(field.substring("Mortgages: ".length()));
+                } else if (field.startsWith("Auction: ")) {
+                    parseAuction(field.substring("Auction: ".length()));
+                } else if (field.startsWith("Trade: ")) {
+                    parseTrade(field.substring("Trade: ".length()));
                 }
             }
             ticksRemaining = VISIBLE_TICKS;
@@ -138,14 +160,117 @@ public final class GameStatusHud {
     /** Called from the client tick hook to expire stale server snapshots. */
     public static void tick() {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || !client.level.dimension().equals(MineopolyDimension.KEY)) {
+        if (client.player == null || client.level == null) {
             clearSnapshot();
             return;
         }
+        if (!client.level.dimension().equals(MineopolyDimension.KEY)) clearBoardSnapshot();
         if (ticksRemaining > 0) ticksRemaining--;
+        updateAuctionScreen(client);
+        updateTradeResponseScreen(client);
+    }
+
+    private static void parseAuction(String encoded) {
+        String[] parts = encoded.split("@", -1);
+        if (parts.length != 3 || !parts[0].matches("[a-z0-9_]+")) return;
+        try {
+            int highBid = Integer.parseInt(parts[1]);
+            long deadline = Long.parseLong(parts[2]);
+            if (highBid < 0 || deadline <= 0) return;
+            auctionProperty = parts[0];
+            auctionHighBid = highBid;
+            auctionDeadline = deadline;
+        } catch (NumberFormatException ignored) {
+            // Ignore malformed auction data in a stale status message.
+        }
+    }
+
+    private static void parseTrade(String encoded) {
+        String[] parts = encoded.split("@", 3);
+        if (parts.length != 3 || !parts[0].matches("[a-z0-9_]+") || parts[2].isBlank()) return;
+        try {
+            int price = Integer.parseInt(parts[1]);
+            if (price < 0) return;
+            tradeProperty = parts[0];
+            tradePrice = price;
+            tradeSeller = parts[2].trim();
+        } catch (NumberFormatException ignored) {
+            // Ignore malformed trade data in a stale status message.
+        }
+    }
+
+    private static void updateAuctionScreen(Minecraft client) {
+        if (auctionProperty == null) {
+            activeAuctionKey = null;
+            openedAuctionKey = null;
+            if (client.screen instanceof AuctionBidScreen screen && screen.isAutomatic()) {
+                client.setScreen(null);
+            }
+            return;
+        }
+
+        String key = auctionProperty + "@" + auctionDeadline;
+        if (!key.equals(activeAuctionKey)) {
+            activeAuctionKey = key;
+            openedAuctionKey = null;
+        }
+        if (client.screen instanceof AuctionBidScreen screen && screen.isAutomatic()) {
+            if (!screen.matchesAuction(auctionProperty, auctionDeadline)) {
+                client.setScreen(new AuctionBidScreen(auctionProperty, auctionHighBid, auctionDeadline));
+                openedAuctionKey = key;
+            } else {
+                screen.updateAuction(auctionHighBid, auctionDeadline);
+                openedAuctionKey = key;
+            }
+        } else if (client.screen == null && !key.equals(openedAuctionKey)) {
+            client.setScreen(new AuctionBidScreen(auctionProperty, auctionHighBid, auctionDeadline));
+            openedAuctionKey = key;
+        }
+    }
+
+    private static void updateTradeResponseScreen(Minecraft client) {
+        if (tradeProperty == null || tradeSeller == null) {
+            activeTradeKey = null;
+            openedTradeKey = null;
+            if (client.screen instanceof TradeResponseScreen screen && screen.isAutomatic()) {
+                client.setScreen(null);
+            }
+            return;
+        }
+
+        String key = tradeProperty + "@" + tradePrice + "@" + tradeSeller;
+        if (!key.equals(activeTradeKey)) {
+            activeTradeKey = key;
+            openedTradeKey = null;
+        }
+        if (client.screen instanceof TradeResponseScreen screen && screen.isAutomatic()) {
+            if (!screen.matchesOffer(tradeProperty, tradePrice, tradeSeller)) {
+                client.setScreen(new TradeResponseScreen(tradeProperty, tradePrice, tradeSeller));
+                openedTradeKey = key;
+            } else {
+                openedTradeKey = key;
+            }
+        } else if (client.screen == null && !key.equals(openedTradeKey)) {
+            client.setScreen(new TradeResponseScreen(tradeProperty, tradePrice, tradeSeller));
+            openedTradeKey = key;
+        }
     }
 
     private static void clearSnapshot() {
+        clearBoardSnapshot();
+        auctionProperty = null;
+        auctionHighBid = 0;
+        auctionDeadline = 0L;
+        activeAuctionKey = null;
+        openedAuctionKey = null;
+        tradeProperty = null;
+        tradePrice = 0;
+        tradeSeller = null;
+        activeTradeKey = null;
+        openedTradeKey = null;
+    }
+
+    private static void clearBoardSnapshot() {
         balance = null;
         status = null;
         turn = null;

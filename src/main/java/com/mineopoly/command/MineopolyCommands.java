@@ -271,7 +271,7 @@ public final class MineopolyCommands {
                                         property = PurchasableRegistry.getById(propertyId);
                                     } catch (IllegalArgumentException exception) {
                                         source.sendFailure(
-                                            Component.literal("Unknown property ID: " + propertyId)
+                                            Component.literal("That property could not be found. Check the property name and try again.")
                                         );
                                         return 0;
                                     }
