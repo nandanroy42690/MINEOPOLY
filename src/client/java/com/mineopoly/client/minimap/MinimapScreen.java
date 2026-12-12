@@ -96,6 +96,7 @@ public class MinimapScreen extends Screen {
                 else if (level > 0) details.add("Houses: " + level);
                 if (GameStatusHud.mortgagedTiles().contains(hoveredTile)) details.add("Mortgaged");
             }
+            details.add(com.mineopoly.board.BoardTileLabel.detailsForIndex(hoveredTile));
             int tooltipWidth = Math.min(details.stream().mapToInt(this.font::width).max().orElse(0) + 14,
                     this.width - 12);
             int tooltipHeight = details.size() * 12 + 8;
@@ -115,10 +116,10 @@ public class MinimapScreen extends Screen {
         int span = size - corner * 2;
         for (int index = 0; index < 44; index++) {
             int left, top, width, height;
-            if (index == 0) { left = x; top = y + size - corner; width = corner; height = corner; }
+            if (index == 0) { left = x; top = y; width = corner; height = corner; }
             else if (index == 11) { left = x + size - corner; top = y; width = corner; height = corner; }
             else if (index == 22) { left = x + size - corner; top = y + size - corner; width = corner; height = corner; }
-            else if (index == 33) { left = x; top = y; width = corner; height = corner; }
+            else if (index == 33) { left = x; top = y + size - corner; width = corner; height = corner; }
             else if (index >= 1 && index <= 10) {
                 int p = index - 1; left = x + corner + p * span / 10; top = y;
                 width = (p + 1) * span / 10 - p * span / 10; height = corner;

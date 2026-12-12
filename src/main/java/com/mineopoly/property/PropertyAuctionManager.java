@@ -75,6 +75,11 @@ public final class PropertyAuctionManager {
 
     /** Places a bid if it exceeds the current bid and the bidder can cover it. */
     public synchronized BidResult placeBid(String propertyId, UUID bidderId, int amount) {
+        return placeBid(propertyId, bidderId, amount, System.currentTimeMillis());
+    }
+
+    /** Places a bid using the supplied clock value, allowing deterministic timer-reset checks. */
+    public synchronized BidResult placeBid(String propertyId, UUID bidderId, int amount, long nowMillis) {
         AuctionState auction = auctions.get(propertyId);
         if (auction == null || auction.status != Status.OPEN) {
             return new BidResult(BidOutcome.AUCTION_NOT_OPEN, propertyId, bidderId,
@@ -84,6 +89,10 @@ public final class PropertyAuctionManager {
                 || !playerManager.isRegistered(bidderId)) {
             return new BidResult(BidOutcome.NOT_A_PARTICIPANT, propertyId, bidderId,
                     amount, auction.highBid, "Bidder is not registered in this auction.");
+        }
+        if (bidderId.equals(auction.highBidder)) {
+            return new BidResult(BidOutcome.SAME_PLAYER_CANNOT_BID_TWICE, propertyId, bidderId,
+                    amount, auction.highBid, "Another player must bid before you can bid again.");
         }
         if (amount <= auction.highBid || amount <= 0) {
             return new BidResult(BidOutcome.BID_TOO_LOW, propertyId, bidderId,
@@ -95,6 +104,7 @@ public final class PropertyAuctionManager {
         }
         auction.highBid = amount;
         auction.highBidder = bidderId;
+        auction.deadlineEpochMillis = Math.addExact(nowMillis, DEFAULT_AUCTION_DURATION_MILLIS);
         return new BidResult(BidOutcome.BID_ACCEPTED, propertyId, bidderId,
                 amount, auction.highBid, "Bid accepted.");
     }
@@ -203,7 +213,8 @@ public final class PropertyAuctionManager {
     public enum Status { OPEN, SOLD, UNSOLD, FAILED_PAYMENT, FAILED, REFUND_FAILED, NOT_OPEN }
 
     public enum BidOutcome {
-        BID_ACCEPTED, AUCTION_NOT_OPEN, NOT_A_PARTICIPANT, BID_TOO_LOW, INSUFFICIENT_FUNDS
+        BID_ACCEPTED, AUCTION_NOT_OPEN, NOT_A_PARTICIPANT, SAME_PLAYER_CANNOT_BID_TWICE,
+        BID_TOO_LOW, INSUFFICIENT_FUNDS
     }
 
     public record AuctionSnapshot(
@@ -271,7 +282,7 @@ public final class PropertyAuctionManager {
     private static final class AuctionState {
         private final String propertyId;
         private List<UUID> participants;
-        private final long deadlineEpochMillis;
+        private long deadlineEpochMillis;
         private int highBid;
         private UUID highBidder;
         private Status status = Status.OPEN;

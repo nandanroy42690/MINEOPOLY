@@ -19,22 +19,31 @@ public final class AuctionBidScreen extends Screen {
     private long deadlineEpochMillis;
     private EditBox amountInput;
     private Button bidButton;
+    private Button[] presetButtons = new Button[3];
+    private String highBidder = "";
+    private boolean submitted;
 
     /** Opens the manual property-management bid screen. */
     public AuctionBidScreen(String propertyId) {
-        this(propertyId, 0, 0L, false);
+        this(propertyId, 0, 0L, "", false);
     }
 
     /** Opens the automatically displayed panel for a timed auction. */
     public AuctionBidScreen(String propertyId, int highBid, long deadlineEpochMillis) {
-        this(propertyId, highBid, deadlineEpochMillis, true);
+        this(propertyId, highBid, deadlineEpochMillis, "", true);
     }
 
-    private AuctionBidScreen(String propertyId, int highBid, long deadlineEpochMillis, boolean automatic) {
+    public AuctionBidScreen(String propertyId, int highBid, long deadlineEpochMillis, String highBidder) {
+        this(propertyId, highBid, deadlineEpochMillis, highBidder, true);
+    }
+
+    private AuctionBidScreen(String propertyId, int highBid, long deadlineEpochMillis, String highBidder,
+                             boolean automatic) {
         super(Component.translatable("menu.mineopoly.auction_bid_title"));
         this.propertyId = propertyId;
         this.highBid = Math.max(0, highBid);
         this.deadlineEpochMillis = deadlineEpochMillis;
+        this.highBidder = highBidder == null ? "" : highBidder;
         this.automatic = automatic;
     }
 
@@ -46,9 +55,11 @@ public final class AuctionBidScreen extends Screen {
         return this.automatic;
     }
 
-    public void updateAuction(int highBid, long deadlineEpochMillis) {
+    public void updateAuction(int highBid, long deadlineEpochMillis, String highBidder) {
+        if (!this.highBidder.equals(highBidder)) this.submitted = false;
         this.highBid = Math.max(0, highBid);
         this.deadlineEpochMillis = deadlineEpochMillis;
+        this.highBidder = highBidder == null ? "" : highBidder;
         if (this.amountInput != null) updateBidButton();
     }
 
@@ -59,15 +70,13 @@ public final class AuctionBidScreen extends Screen {
         int top = Math.max(4, (this.height - PANEL_HEIGHT) / 2);
         int gap = 5;
         int quickWidth = (panelWidth - 24 - gap * 2) / 3;
-        int halfButtonWidth = (panelWidth - 30) / 2;
-
-        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 2),
+        this.presetButtons[0] = this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 2),
                 button -> submitBid(highBid + 2))
                 .bounds(left + 12, top + 87, quickWidth, BUTTON_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 10),
+        this.presetButtons[1] = this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 10),
                 button -> submitBid(highBid + 10))
                 .bounds(left + 12 + quickWidth + gap, top + 87, quickWidth, BUTTON_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 100),
+        this.presetButtons[2] = this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.auction_bid_preset", 100),
                 button -> submitBid(highBid + 100))
                 .bounds(left + 12 + (quickWidth + gap) * 2, top + 87, quickWidth, BUTTON_HEIGHT).build());
 
@@ -84,16 +93,25 @@ public final class AuctionBidScreen extends Screen {
 
         this.bidButton = this.addRenderableWidget(Button.builder(
                 Component.translatable("menu.mineopoly.auction_bid_submit"), button -> submitBid())
-                .bounds(left + 12, top + 151, halfButtonWidth, BUTTON_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("menu.mineopoly.cancel"), button -> closePanel())
-                .bounds(left + 18 + halfButtonWidth, top + 151, halfButtonWidth, BUTTON_HEIGHT).build());
+                .bounds(left + 12, top + 151, panelWidth - 24, BUTTON_HEIGHT).build());
         updateBidButton();
     }
 
     private void updateBidButton() {
+        boolean canBid = !this.submitted && (this.highBidder.isBlank()
+                || this.minecraft == null || this.minecraft.player == null
+                || !this.highBidder.equalsIgnoreCase(this.minecraft.player.getGameProfile().name()));
+        int balance = com.mineopoly.client.hud.GameStatusHud.balanceAmount();
+        for (int i = 0; i < this.presetButtons.length; i++) {
+            if (this.presetButtons[i] != null) {
+                int increment = switch (i) { case 0 -> 2; case 1 -> 10; default -> 100; };
+                this.presetButtons[i].active = canBid && (long) this.highBid + increment <= balance;
+            }
+        }
         if (this.bidButton == null) return;
         try {
-            this.bidButton.active = Integer.parseInt(this.amount) > this.highBid;
+            int bid = Integer.parseInt(this.amount);
+            this.bidButton.active = canBid && bid > this.highBid && bid <= balance;
         } catch (NumberFormatException exception) {
             this.bidButton.active = false;
         }
@@ -109,14 +127,11 @@ public final class AuctionBidScreen extends Screen {
 
     private void submitBid(int bid) {
         if (this.minecraft == null || this.minecraft.player == null || this.minecraft.player.connection == null
-                || bid <= this.highBid || bid <= 0) return;
+                || this.submitted || (this.highBidder.equalsIgnoreCase(this.minecraft.player.getGameProfile().name()))
+                || bid <= this.highBid || bid <= 0 || bid > com.mineopoly.client.hud.GameStatusHud.balanceAmount()) return;
         this.minecraft.player.connection.sendCommand("mineopoly game bid " + this.propertyId + " " + bid);
-    }
-
-    private void closePanel() {
-        if (this.minecraft == null) return;
-        if (!this.automatic) this.minecraft.setScreen(new PropertyManagementScreen(this.propertyId));
-        else this.minecraft.setScreen(null);
+        this.submitted = true;
+        updateBidButton();
     }
 
     @Override

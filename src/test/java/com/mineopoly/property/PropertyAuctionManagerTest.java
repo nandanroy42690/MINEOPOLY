@@ -40,6 +40,8 @@ class PropertyAuctionManagerTest {
         assertEquals(0, opened.highBid());
         assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED,
                 auctions.placeBid("plains_1", first, 80).outcome());
+        assertEquals(PropertyAuctionManager.BidOutcome.SAME_PLAYER_CANNOT_BID_TWICE,
+                auctions.placeBid("plains_1", first, 90).outcome());
         assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED,
                 auctions.placeBid("plains_1", second, 100).outcome());
         assertEquals(firstBalance, economy.getBalance(first).orElseThrow());
@@ -71,20 +73,22 @@ class PropertyAuctionManagerTest {
         var opened = auctions.startAuction("utility_1", java.util.List.of(first, second), start);
         assertEquals(start + PropertyAuctionManager.DEFAULT_AUCTION_DURATION_MILLIS,
                 opened.deadlineEpochMillis());
+        long bidTime = start + 10_000L;
         assertEquals(PropertyAuctionManager.BidOutcome.BID_ACCEPTED,
-                auctions.placeBid("utility_1", first, 50).outcome());
+                auctions.placeBid("utility_1", first, 50, bidTime).outcome());
+        long resetDeadline = bidTime + PropertyAuctionManager.DEFAULT_AUCTION_DURATION_MILLIS;
 
-        assertTrue(auctions.completeExpiredAuctions(opened.deadlineEpochMillis() - 1).isEmpty());
+        assertTrue(auctions.completeExpiredAuctions(opened.deadlineEpochMillis()).isEmpty());
         assertTrue(auctions.getAuction("utility_1").status() == PropertyAuctionManager.Status.OPEN);
 
-        var closed = auctions.completeExpiredAuctions(opened.deadlineEpochMillis());
+        var closed = auctions.completeExpiredAuctions(resetDeadline);
 
         assertEquals(1, closed.size());
         assertEquals(PropertyAuctionManager.Status.SOLD, closed.get(0).status());
         assertEquals(first, closed.get(0).winnerId());
         assertTrue(ownership.isOwnedBy("utility_1", first));
         assertEquals(balance - 50, economy.getBalance(first).orElseThrow());
-        assertTrue(auctions.completeExpiredAuctions(opened.deadlineEpochMillis() + 1).isEmpty());
+        assertTrue(auctions.completeExpiredAuctions(resetDeadline + 1).isEmpty());
     }
 
     @Test

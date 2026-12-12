@@ -71,6 +71,9 @@ public final class MineopolyEnvironment {
     ) {
         status.append(" | Game ").append(session.status().name().replace('_', ' ')
                 .toLowerCase(java.util.Locale.ROOT));
+        var rules = MineopolyServer.getGameSessionManager(server).getRules(session.id());
+        status.append(" | Rules: ").append(rules.mortgagingAllowed()).append('@')
+                .append(rules.auctionsAllowed()).append('@').append(rules.rentWhileInJailAllowed());
         if (session.currentPlayerId() != null) {
             if (session.currentPlayerId().equals(playerId)) {
                 status.append(" | Your turn");
@@ -151,7 +154,10 @@ public final class MineopolyEnvironment {
         if (openAuction.isPresent()) {
             var auction = openAuction.get();
             status.append(" | Auction: ").append(auction.propertyId()).append('@')
-                    .append(auction.highBid()).append('@').append(auction.deadlineEpochMillis());
+                    .append(auction.highBid()).append('@').append(auction.deadlineEpochMillis()).append('@')
+                    .append(auction.highBidder() == null ? "" : MineopolyServer.getPlayerManager(server)
+                            .getPlayer(auction.highBidder()).map(com.mineopoly.player.MineopolyPlayer::username)
+                            .orElse(""));
             return true;
         }
         return false;
@@ -163,14 +169,16 @@ public final class MineopolyEnvironment {
             UUID playerId,
             MinecraftServer server
     ) {
-        session.tradeOffer().filter(offer -> offer.responderId().equals(playerId)).ifPresent(offer -> {
+        session.tradeOffer().filter(offer -> offer.responderId().equals(playerId)
+                || offer.sellerId().equals(playerId) || offer.buyerId().equals(playerId)).ifPresent(offer -> {
             UUID proposerId = offer.responderId().equals(offer.sellerId()) ? offer.buyerId() : offer.sellerId();
             String proposer = MineopolyServer.getPlayerManager(server).getPlayer(proposerId)
                     .map(com.mineopoly.player.MineopolyPlayer::username)
                     .orElse("another player");
             status.append(" | Trade: ").append(String.join(",", offer.sellerAssets())).append('~')
                     .append(String.join(",", offer.buyerAssets())).append('@')
-                    .append(offer.price()).append('@').append(proposer);
+                    .append(offer.price()).append('@').append(proposer).append('@')
+                    .append(offer.responderId().equals(playerId));
         });
     }
 

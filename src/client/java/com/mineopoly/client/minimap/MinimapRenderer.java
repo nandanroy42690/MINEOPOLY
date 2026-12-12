@@ -359,7 +359,9 @@ public final class MinimapRenderer {
                 startX,
                 startY,
                 cornerSize,
-                cornerSize
+                cornerSize,
+                0,
+                compact
         );
 
         for (int i = 1; i <= 10; i++) {
@@ -385,7 +387,9 @@ public final class MinimapRenderer {
                 startX + boardSize - cornerSize,
                 startY,
                 cornerSize,
-                cornerSize
+                cornerSize,
+                11,
+                compact
         );
 
         // ======================================
@@ -417,7 +421,9 @@ public final class MinimapRenderer {
                 startX + boardSize - cornerSize,
                 startY + boardSize - cornerSize,
                 cornerSize,
-                cornerSize
+                cornerSize,
+                22,
+                compact
         );
 
         // ======================================
@@ -449,7 +455,9 @@ public final class MinimapRenderer {
                 startX,
                 startY + boardSize - cornerSize,
                 cornerSize,
-                cornerSize
+                cornerSize,
+                33,
+                compact
         );
 
         // ======================================
@@ -519,10 +527,10 @@ public final class MinimapRenderer {
     private static int[] tileCenter(int x, int y, int size, int tile) {
         int corner = size / 8;
         int span = size - 2 * corner;
-        if (tile == 0) return new int[]{x + corner / 2, y + size - corner / 2};
+        if (tile == 0) return new int[]{x + corner / 2, y + corner / 2};
         if (tile == 11) return new int[]{x + size - corner / 2, y + corner / 2};
         if (tile == 22) return new int[]{x + size - corner / 2, y + size - corner / 2};
-        if (tile == 33) return new int[]{x + corner / 2, y + corner / 2};
+        if (tile == 33) return new int[]{x + corner / 2, y + size - corner / 2};
         if (tile >= 1 && tile <= 10) {
             return new int[]{x + corner + (tile * span / 10) - span / 20, y + corner / 2};
         }
@@ -630,16 +638,19 @@ public final class MinimapRenderer {
                     0xFF6D7886);
         }
 
-        if (!compact && width >= 24 && height >= 24) {
+        if (width >= (compact ? 6 : 24) && height >= (compact ? 6 : 24)) {
             var tile = BOARD.getTile(index);
+            String name = compact ? compactLabel(index) : BoardTileLabel.forIndex(index);
+            var font = Minecraft.getInstance().font;
+            drawScaledCenteredString(graphics, font, Component.literal(name),
+                    x + width / 2, y + height / 2 - (compact ? 0 : 5), 0xFFF4F6FA,
+                    Math.max(5, width - (compact ? 2 : 6)));
             if (tile.propertyId() != null) {
-                String name = BoardTileLabel.forIndex(index);
                 int price = PurchasableRegistry.getById(tile.propertyId()).purchasePrice();
-                var font = Minecraft.getInstance().font;
-                drawScaledCenteredString(graphics, font, Component.literal(name),
-                        x + width / 2, y + height / 2 - 5, 0xFFF4F6FA, Math.max(12, width - 6));
-                drawScaledCenteredString(graphics, font, Component.literal("$" + price),
-                        x + width / 2, y + height / 2 + 8, 0xFFFFD45C, Math.max(12, width - 6));
+                if (!compact && width >= 24 && height >= 24) {
+                    drawScaledCenteredString(graphics, font, Component.literal("$" + price),
+                            x + width / 2, y + height / 2 + 8, 0xFFFFD45C, Math.max(12, width - 6));
+                }
             }
         }
     }
@@ -653,7 +664,9 @@ public final class MinimapRenderer {
             int x,
             int y,
             int width,
-            int height
+            int height,
+            int index,
+            boolean compact
     ) {
 
         drawNineSlice(
@@ -671,6 +684,27 @@ public final class MinimapRenderer {
                 11,
                 CORNER_BG
         );
+        drawScaledCenteredString(graphics, Minecraft.getInstance().font,
+                Component.literal(compact ? compactLabel(index) : BoardTileLabel.forIndex(index)),
+                x + width / 2, y + height / 2, 0xFFFFFFFF, Math.max(8, width - 8));
+    }
+
+    private static String compactLabel(int index) {
+        return switch (BOARD.getTile(index).type()) {
+            case GO -> "GO";
+            case JAIL, GO_TO_JAIL -> "JAIL";
+            case TAX -> "TAX";
+            case CHANCE -> "?";
+            case COMMUNITY -> "CARD";
+            case TRANSPORT -> "TRANS";
+            case UTILITY -> "UTIL";
+            case FREE_PARKING -> "PARK";
+            case MOB_ENCOUNTER -> "MOB";
+            case MINING_BONUS -> "MINE";
+            case VILLAGE_TRADE -> "VILL";
+            case NETHER_PORTAL -> "NETH";
+            default -> BoardTileLabel.forIndex(index);
+        };
     }
 
     // ==========================================

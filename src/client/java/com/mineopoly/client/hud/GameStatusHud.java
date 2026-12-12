@@ -40,11 +40,14 @@ public final class GameStatusHud {
     private static String auctionProperty;
     private static int auctionHighBid;
     private static long auctionDeadline;
+    private static String auctionBidder;
     private static String activeAuctionKey;
     private static String openedAuctionKey;
     private static String tradeProperty;
     private static int tradePrice;
     private static String tradeSeller;
+    private static boolean tradeResponder;
+    private static String gameRules = "true@true@true";
     private static String tradeSellerAssets = "";
     private static String tradeBuyerAssets = "";
     private static String activeTradeKey;
@@ -72,11 +75,13 @@ public final class GameStatusHud {
             auctionProperty = null;
             auctionHighBid = 0;
             auctionDeadline = 0L;
+            auctionBidder = "";
             tradeProperty = null;
             tradePrice = 0;
             tradeSeller = null;
             tradeSellerAssets = "";
             tradeBuyerAssets = "";
+            tradeResponder = false;
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
                 // The server emits human-readable values ("Game in progress" and
@@ -106,6 +111,9 @@ public final class GameStatusHud {
                     parseAuction(field.substring("Auction: ".length()));
                 } else if (field.startsWith("Trade: ")) {
                     parseTrade(field.substring("Trade: ".length()));
+                } else if (field.startsWith("Rules: ")) {
+                    String encoded = field.substring("Rules: ".length());
+                    if (encoded.matches("(true|false)@(true|false)@(true|false)")) gameRules = encoded;
                 }
             }
             ticksRemaining = VISIBLE_TICKS;
@@ -183,7 +191,7 @@ public final class GameStatusHud {
 
     private static void parseAuction(String encoded) {
         String[] parts = encoded.split("@", -1);
-        if (parts.length != 3 || !parts[0].matches("[a-z0-9_]+")) return;
+        if ((parts.length != 3 && parts.length != 4) || !parts[0].matches("[a-z0-9_]+")) return;
         try {
             int highBid = Integer.parseInt(parts[1]);
             long deadline = Long.parseLong(parts[2]);
@@ -191,14 +199,15 @@ public final class GameStatusHud {
             auctionProperty = parts[0];
             auctionHighBid = highBid;
             auctionDeadline = deadline;
+            auctionBidder = parts.length == 4 ? parts[3] : "";
         } catch (NumberFormatException ignored) {
             // Ignore malformed auction data in a stale status message.
         }
     }
 
     private static void parseTrade(String encoded) {
-        String[] parts = encoded.split("@", 3);
-        if (parts.length != 3 || parts[2].isBlank()) return;
+        String[] parts = encoded.split("@", -1);
+        if ((parts.length != 3 && parts.length != 4) || parts[2].isBlank()) return;
         String[] sides = parts[0].split("~", -1);
         if (sides.length != 2 || !(sides[0].isEmpty() || sides[0].matches("[a-z0-9_,]+"))
                 || !(sides[1].isEmpty() || sides[1].matches("[a-z0-9_,]+"))) return;
@@ -211,6 +220,7 @@ public final class GameStatusHud {
                     : sides[0].split(",")[0];
             tradePrice = price;
             tradeSeller = parts[2].trim();
+            tradeResponder = parts.length == 3 || Boolean.parseBoolean(parts[3]);
         } catch (NumberFormatException ignored) {
             // Ignore malformed trade data in a stale status message.
         }
@@ -233,14 +243,14 @@ public final class GameStatusHud {
         }
         if (client.screen instanceof AuctionBidScreen screen && screen.isAutomatic()) {
             if (!screen.matchesAuction(auctionProperty, auctionDeadline)) {
-                client.setScreen(new AuctionBidScreen(auctionProperty, auctionHighBid, auctionDeadline));
+                client.setScreen(new AuctionBidScreen(auctionProperty, auctionHighBid, auctionDeadline, auctionBidder));
                 openedAuctionKey = key;
             } else {
-                screen.updateAuction(auctionHighBid, auctionDeadline);
+                screen.updateAuction(auctionHighBid, auctionDeadline, auctionBidder);
                 openedAuctionKey = key;
             }
         } else if (client.screen == null && !key.equals(openedAuctionKey)) {
-            client.setScreen(new AuctionBidScreen(auctionProperty, auctionHighBid, auctionDeadline));
+            client.setScreen(new AuctionBidScreen(auctionProperty, auctionHighBid, auctionDeadline, auctionBidder));
             openedAuctionKey = key;
         }
     }
@@ -255,6 +265,7 @@ public final class GameStatusHud {
             return;
         }
 
+        if (!tradeResponder) return;
         String key = tradeSellerAssets + "~" + tradeBuyerAssets + "@" + tradePrice + "@" + tradeSeller;
         if (!key.equals(activeTradeKey)) {
             activeTradeKey = key;
@@ -326,6 +337,31 @@ public final class GameStatusHud {
 
     public static Set<Integer> mortgagedTiles() {
         return ticksRemaining > 0 ? mortgagedTiles : Set.of();
+    }
+
+    public static int balanceAmount() {
+        if (ticksRemaining <= 0 || balance == null) return 0;
+        try { return Integer.parseInt(balance.substring(1).replace(",", "")); }
+        catch (NumberFormatException ignored) { return 0; }
+    }
+
+    public static String auctionBidder() { return auctionBidder == null ? "" : auctionBidder; }
+    public static String tradeSummary() {
+        if (tradeSeller == null) return null;
+        return "From " + tradeSeller + ": " + tradeSellerAssets + " for " + tradeBuyerAssets + " + $" + tradePrice;
+    }
+    public static boolean tradeResponder() { return tradeResponder; }
+    public static boolean[] gameRuleValues() {
+        String[] parts = gameRules.split("@");
+        return new boolean[] { Boolean.parseBoolean(parts[0]), Boolean.parseBoolean(parts[1]),
+                Boolean.parseBoolean(parts[2]) };
+    }
+
+    public static void setGameRuleValue(int index, boolean enabled) {
+        String[] parts = gameRules.split("@");
+        if (index < 0 || index >= 3 || parts.length != 3) return;
+        parts[index] = Boolean.toString(enabled);
+        gameRules = String.join("@", parts);
     }
 
     private static Set<Integer> parseMortgagedTiles(String encoded) {
