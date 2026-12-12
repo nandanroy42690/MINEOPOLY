@@ -6,6 +6,9 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import com.mineopoly.board.BoardManager;
+import com.mineopoly.board.BoardTileLabel;
+import com.mineopoly.property.PurchasableRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +16,7 @@ import java.util.Set;
 public final class MinimapRenderer {
 
     private MinimapRenderer() {}
+    private static final BoardManager BOARD = new BoardManager();
 
     // ==========================================
     // BOARD PALETTE
@@ -372,7 +376,7 @@ public final class MinimapRenderer {
                     i,
                     propertyOwners.get(i),
                     buildingLevels.getOrDefault(i, 0),
-                    mortgagedTiles.contains(i)
+                    mortgagedTiles.contains(i), compact
             );
         }
 
@@ -404,7 +408,7 @@ public final class MinimapRenderer {
                     i,
                     propertyOwners.get(i),
                     buildingLevels.getOrDefault(i, 0),
-                    mortgagedTiles.contains(i)
+                    mortgagedTiles.contains(i), compact
             );
         }
 
@@ -436,7 +440,7 @@ public final class MinimapRenderer {
                     i,
                     propertyOwners.get(i),
                     buildingLevels.getOrDefault(i, 0),
-                    mortgagedTiles.contains(i)
+                    mortgagedTiles.contains(i), compact
             );
         }
 
@@ -468,7 +472,7 @@ public final class MinimapRenderer {
                     i,
                     propertyOwners.get(i),
                     buildingLevels.getOrDefault(i, 0),
-                    mortgagedTiles.contains(i)
+                    mortgagedTiles.contains(i), compact
             );
         }
 
@@ -549,7 +553,8 @@ public final class MinimapRenderer {
             int index,
             Integer ownerColor,
             int buildingLevel,
-            boolean mortgaged
+            boolean mortgaged,
+            boolean compact
     ) {
 
         int color = GROUP_COLORS[
@@ -623,6 +628,19 @@ public final class MinimapRenderer {
             graphics.fill(markerX, markerY, markerX + markerSize, markerY + markerSize, 0xFFC8D0D8);
             graphics.fill(markerX + 1, markerY + 1, markerX + markerSize - 1, markerY + markerSize - 1,
                     0xFF6D7886);
+        }
+
+        if (!compact && width >= 24 && height >= 24) {
+            var tile = BOARD.getTile(index);
+            if (tile.propertyId() != null) {
+                String name = BoardTileLabel.forIndex(index);
+                int price = PurchasableRegistry.getById(tile.propertyId()).purchasePrice();
+                var font = Minecraft.getInstance().font;
+                drawScaledCenteredString(graphics, font, Component.literal(name),
+                        x + width / 2, y + height / 2 - 5, 0xFFF4F6FA, Math.max(12, width - 6));
+                drawScaledCenteredString(graphics, font, Component.literal("$" + price),
+                        x + width / 2, y + height / 2 + 8, 0xFFFFD45C, Math.max(12, width - 6));
+            }
         }
     }
 

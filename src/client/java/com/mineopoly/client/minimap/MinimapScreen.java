@@ -64,23 +64,49 @@ public class MinimapScreen extends Screen {
         int hoveredTile = tileAt(startX, startY, boardSize, mouseX, mouseY);
         if (hoveredTile >= 0) {
             var tile = new BoardManager().getTile(hoveredTile);
-            String details = com.mineopoly.board.BoardTileLabel.forIndex(hoveredTile);
+            java.util.List<String> details = new java.util.ArrayList<>();
+            details.add(com.mineopoly.board.BoardTileLabel.forIndex(hoveredTile));
             if (tile.propertyId() != null) {
-                var property = PropertyRegistry.getById(tile.propertyId());
-                details += " | Price: $" + property.purchasePrice();
-                if (GameStatusHud.propertyOwners().containsKey(hoveredTile)) details += " | Owned";
-                else details += " | Unowned";
+                int purchasePrice;
+                Integer baseRent = null;
+                String group = null;
+                try {
+                    var property = PropertyRegistry.getById(tile.propertyId());
+                    purchasePrice = property.purchasePrice();
+                    baseRent = property.baseRent();
+                    group = property.group().toString().replace('_', ' ');
+                } catch (IllegalArgumentException ignored) {
+                    purchasePrice = com.mineopoly.property.SpecialPropertyRegistry
+                            .getById(tile.propertyId()).purchasePrice();
+                    group = tile.type().name().replace('_', ' ');
+                }
+                details.add(group + "  |  Buy: $" + purchasePrice
+                        + (baseRent == null ? "" : "  |  Base rent: $" + baseRent));
+                Integer ownerColor = GameStatusHud.propertyOwners().get(hoveredTile);
+                if (ownerColor == null) {
+                    details.add("Unowned");
+                } else {
+                    String ownerName = GameStatusHud.playerMarkers().stream()
+                            .filter(marker -> marker.color() == ownerColor)
+                            .map(MinimapRenderer.PlayerMarker::username).findFirst().orElse("Owned");
+                    details.add("Owner: " + ownerName);
+                }
                 int level = GameStatusHud.buildingLevels().getOrDefault(hoveredTile, 0);
-                if (level == 5) details += " | Hotel";
-                else if (level > 0) details += " | Houses: " + level;
-                if (GameStatusHud.mortgagedTiles().contains(hoveredTile)) details += " | Mortgaged";
+                if (level == 5) details.add("Hotel");
+                else if (level > 0) details.add("Houses: " + level);
+                if (GameStatusHud.mortgagedTiles().contains(hoveredTile)) details.add("Mortgaged");
             }
-            int tooltipWidth = Math.min(this.font.width(details) + 14, this.width - 12);
+            int tooltipWidth = Math.min(details.stream().mapToInt(this.font::width).max().orElse(0) + 14,
+                    this.width - 12);
+            int tooltipHeight = details.size() * 12 + 8;
             int tooltipX = Math.max(6, Math.min(mouseX + 10, this.width - tooltipWidth - 6));
-            int tooltipY = Math.max(6, Math.min(mouseY + 10, this.height - 24));
-            graphics.fill(tooltipX, tooltipY, tooltipX + tooltipWidth, tooltipY + 18, 0xEE101722);
-            graphics.drawString(this.font, this.font.plainSubstrByWidth(details, tooltipWidth - 10),
-                    tooltipX + 6, tooltipY + 5, 0xFFFFFFFF, false);
+            int tooltipY = Math.max(6, Math.min(mouseY + 10, this.height - tooltipHeight - 6));
+            graphics.fill(tooltipX, tooltipY, tooltipX + tooltipWidth, tooltipY + tooltipHeight, 0xEE101722);
+            graphics.fill(tooltipX, tooltipY, tooltipX + 2, tooltipY + tooltipHeight, 0xFFFFD45C);
+            for (int line = 0; line < details.size(); line++) {
+                graphics.drawString(this.font, this.font.plainSubstrByWidth(details.get(line), tooltipWidth - 12),
+                        tooltipX + 7, tooltipY + 5 + line * 12, line == 0 ? 0xFFFFD45C : 0xFFFFFFFF, false);
+            }
         }
     }
 

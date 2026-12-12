@@ -818,6 +818,9 @@ public final class GameSessionManager {
         propertyMapping.getAllMappings().forEach((tileIndex, property) ->
                 session.ownership.getOwnership(property.id())
                         .ifPresent(ownership -> ownersByTile.put(tileIndex, ownership.ownerId())));
+        specialPropertyMapping.getAllMappings().forEach((tileIndex, property) ->
+                session.ownership.getOwnership(property.id())
+                        .ifPresent(ownership -> ownersByTile.put(tileIndex, ownership.ownerId())));
         return Collections.unmodifiableMap(ownersByTile);
     }
 

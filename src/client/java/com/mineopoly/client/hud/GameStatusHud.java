@@ -79,8 +79,15 @@ public final class GameStatusHud {
             tradeBuyerAssets = "";
             for (int i = 1; i < fields.length; i++) {
                 String field = fields[i].trim();
-                if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
+                // The server emits human-readable values ("Game in progress" and
+                // "Your turn") rather than the enum tokens the HUD originally expected.
+                if (field.startsWith("Game ")) {
+                    status = "Game: " + field.substring("Game ".length())
+                            .toLowerCase(java.util.Locale.ROOT);
+                } else if (field.matches("WAITING|READY|IN_PROGRESS|PAUSED|FINISHED|CANCELLED")) {
                     status = "Game: " + field.replace('_', ' ').toLowerCase();
+                } else if (field.equalsIgnoreCase("Your turn")) {
+                    turn = "Your turn";
                 } else if (field.startsWith("Turn: ")) {
                     turn = field;
                 } else if (field.startsWith("Tile: ")) {
@@ -140,7 +147,7 @@ public final class GameStatusHud {
                             x + 10, y + 19,
                             0xFFE2E6EF, false);
                     String localTurn = turn;
-                    if (turn.startsWith("Turn: ") && turn.substring(6)
+                    if (turn.equalsIgnoreCase("Your turn") || turn.startsWith("Turn: ") && turn.substring(6)
                             .equalsIgnoreCase(client.player.getGameProfile().name())) {
                         localTurn = null;
                     }
@@ -300,7 +307,12 @@ public final class GameStatusHud {
     }
 
     public static String activeTurnUsername() {
-        if (ticksRemaining <= 0 || turn == null || !turn.startsWith("Turn: ")) return null;
+        if (ticksRemaining <= 0 || turn == null) return null;
+        if (turn.equalsIgnoreCase("Your turn")) {
+            Minecraft client = Minecraft.getInstance();
+            return client.player == null ? null : client.player.getGameProfile().name();
+        }
+        if (!turn.startsWith("Turn: ")) return null;
         return turn.substring("Turn: ".length());
     }
 

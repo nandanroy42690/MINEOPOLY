@@ -84,6 +84,28 @@ public final class MineopolyEnvironment {
         Integer position = session.playerPositions().get(playerId);
         if (position != null) status.append(" | Tile: ").append(position + 1)
                 .append(" (").append(BoardTileLabel.forIndex(position)).append(")");
+        var manager = MineopolyServer.getGameSessionManager(server);
+        var playerManager = MineopolyServer.getPlayerManager(server);
+        String pieces = session.playerIds().stream().map(id -> {
+            Integer tile = session.playerPositions().get(id);
+            var player = playerManager.getPlayer(id);
+            if (tile == null || player.isEmpty()) return null;
+            return player.get().username() + "@" + tile + "@"
+                    + String.format(java.util.Locale.ROOT, "%06X", player.get().color().getRgb() & 0xFFFFFF);
+        }).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(","));
+        if (!pieces.isEmpty()) status.append(" | Pieces: ").append(pieces);
+        String owned = manager.getOwnedPropertyOwnersByTile(session.id()).entrySet().stream()
+                .map(entry -> playerManager.getPlayer(entry.getValue()).map(owner -> entry.getKey() + "@"
+                        + String.format(java.util.Locale.ROOT, "%06X", owner.color().getRgb() & 0xFFFFFF)).orElse(null))
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(","));
+        if (!owned.isEmpty()) status.append(" | Owned: ").append(owned);
+        String builds = manager.getPropertyDevelopmentLevelsByTile(session.id()).entrySet().stream()
+                .map(entry -> entry.getKey() + "@" + entry.getValue())
+                .collect(java.util.stream.Collectors.joining(","));
+        if (!builds.isEmpty()) status.append(" | Builds: ").append(builds);
+        String mortgages = manager.getMortgagedPropertyTiles(session.id()).stream().sorted()
+                .map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+        if (!mortgages.isEmpty()) status.append(" | Mortgages: ").append(mortgages);
         appendPlayerAction(status, session, playerId, server);
         appendTradeResponseStatus(status, session, playerId, server);
     }
